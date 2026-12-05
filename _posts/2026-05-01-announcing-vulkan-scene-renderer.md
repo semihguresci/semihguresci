@@ -2,8 +2,8 @@
 title: "Building a Vulkan 1.4 scene renderer"
 date: 2026-05-01
 last_modified_at: 2026-12-05
-description: "A look at forward and deferred rendering, scene inspection, and GPU profiling in my C++23 and Vulkan 1.4 renderer."
-excerpt: "Forward and deferred rendering, scene inspection, and GPU profiling in a C++23 and Vulkan 1.4 scene engine."
+description: "Vulkan rendering, IFC scene inspection, and a calibrated capture API for RGB, depth, normals, and object labels."
+excerpt: "Native Vulkan ray tracing, georeferenced IFC review, and calibrated capture of RGB, depth, normals, and labels."
 tags: [vulkan, graphics, renderer, gltf]
 featured: true
 category: "Rendering"
@@ -21,6 +21,58 @@ I want to understand how each frame is produced and where its time goes. The
 project combines rendering with scene inspection, debug views, and GPU
 profiling. This article covers the current source; some features are newer
 than the downloadable TAA preview.
+
+## Capture API
+
+ContainerCapture turns a versioned JSON recipe into a calibrated dataset. The
+recipe describes the source scene, camera intrinsics and pose, and the channels
+to record. The offscreen Vulkan capture writes one scene-linear EXR per sample,
+with aligned RGB, axial depth in metres, world normals, and exact 32-bit class
+and instance IDs. The sample also carries its camera calibration and labels.
+
+| RGB | Axial depth | Class ID |
+| --- | --- | --- |
+| ![RGB frame with a red drive plate, cyan mount plate, and yellow occluder](/assets/images/renderer/capture-api-rgb.webp) | ![False-colour axial depth with the nearer occluder bright and the farther plate blue](/assets/images/renderer/capture-api-depth.webp) | ![Class ID view with two labelled plates and the occluder unlabelled](/assets/images/renderer/capture-api-classes.webp) |
+
+Three views of the same packaged assembly sample. Depth colours span
+1.50–3.25 m. The occluder is visible in RGB and depth and has class ID 0.
+
+### Capture and review one sample
+
+Copy `examples/dataset` from the Windows package into a writable folder and
+open a terminal in that copy. With the package executables on `PATH`, run:
+
+```text
+ContainerCapture run capture.json --output capture --api-version 1
+ContainerCapture sample capture assembly:0
+VulkanSceneRenderer --review-dataset capture/samples/source-assembly/00000000
+```
+
+The second command verifies the saved sample before you open it. Dataset Review
+lets you switch channels and inspect individual pixels. For training data,
+the bundled exporter writes COCO instance masks and boxes and YOLO detection
+labels from the same capture. [Windows quick start](https://github.com/semihguresci/VulkanSceneRenderer/blob/main/docs/windows-package-quick-start.md)
+
+### Call the API from Python or C++
+
+With the Capture SDK installed and its Python directory on the import path,
+the standard-library client uses the same capture executable:
+
+```python
+from container_capture import Client
+
+client = Client()
+client.run("capture.json", "capture-python")
+sample = client.sample("capture-python", "assembly:0")
+```
+
+C++23 applications can link `ContainerCapture::Client` and call `runBatch`.
+Both clients support progress, sample verification, and resuming a saved batch.
+[Capture SDK and examples](https://github.com/semihguresci/VulkanSceneRenderer/blob/main/docs/local-capture-api.md)
+
+The running editor also exposes an optional authenticated loopback MCP
+interface for inspecting the scene, adjusting lighting, taking viewport
+captures, and measuring GPU passes. [Local renderer MCP](https://github.com/semihguresci/VulkanSceneRenderer/blob/main/docs/renderer-mcp.md)
 
 ## Forward and deferred rendering
 
