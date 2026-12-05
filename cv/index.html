@@ -86,7 +86,7 @@ permalink: /cv/
             <h2 class="cv-title" id="cv-projects-heading">Projects</h2>
             <article class="cv-project">
               <h3><a href="https://github.com/semihguresci/VulkanSceneRenderer" target="_blank" rel="noopener">Vulkan Scene Renderer <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new tab)</span></a></h3>
-              <p>A C++23 and Vulkan 1.4 renderer with forward and deferred paths, GPU-driven visibility, and layered PBR. Supports glTF, BIM, and USD scene inspection.</p>
+              <p>C++23 and Vulkan 1.4 renderer with GPU-driven visibility, rasterization, path tracing, and native ray tracing. The dockable editor supports IFC hierarchies, floor plans, and synchronized sensor datasets. <a class="link link--quiet" href="#renderer-captures">View captures <span aria-hidden="true">↓</span></a></p>
             </article>
             <article class="cv-project">
               <h3><a href="https://github.com/semihguresci/gpu-memory-access-benchmark" target="_blank" rel="noopener">GPU Memory Benchmarks <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new tab)</span></a></h3>
@@ -99,6 +99,52 @@ permalink: /cv/
           </section>
         </aside>
       </div>
+
+      <section class="cv-projects" aria-labelledby="renderer-captures">
+        <h2 class="cv-title" id="renderer-captures">Vulkan Scene Renderer captures</h2>
+        <div class="work">
+          <figure class="card">
+            <a class="card__media" href="{{ '/assets/blog/vulkan-scene-renderer/current/bim-tekla-native-ifc.jpg' | relative_url }}" aria-label="Open full-size capture of Tekla House from native IFC">
+              <img src="{{ '/assets/blog/vulkan-scene-renderer/current/bim-tekla-native-ifc.jpg' | relative_url }}" alt="Path-traced structural model showing the foundations and framing of Tekla House" width="1920" height="1080" loading="lazy" decoding="async" />
+            </a>
+            <figcaption class="card__body">
+              <h3>Tekla House from native IFC</h3>
+              <p>Native STEP IFC import of the buildingSMART Tekla House example, rendered with progressive path tracing.</p>
+            </figcaption>
+          </figure>
+          <figure class="card">
+            <a class="card__media" href="{{ '/assets/images/renderer/bim-services-elevation-path.webp' | relative_url }}" aria-label="Open full-size capture of IFC service elevation">
+              <img src="{{ '/assets/images/renderer/bim-services-elevation-path.webp' | relative_url }}" alt="Orthographic side view of an IFC service room with a blue water main and amber electrical conduit" width="1920" height="1200" loading="lazy" decoding="async" />
+            </a>
+            <figcaption class="card__body">
+              <h3>IFC service elevation</h3>
+              <p>An orthographic side view shows the authored water and electrical centerlines at their different heights.</p>
+            </figcaption>
+          </figure>
+          <figure class="card">
+            <a class="card__media" href="{{ '/assets/images/renderer/belval-district-path-traced.webp' | relative_url }}" aria-label="Open full-size capture of Belval district, Luxembourg">
+              <img src="{{ '/assets/images/renderer/belval-district-path-traced.webp' | relative_url }}" alt="Oblique view of the Belval campus and former steelworks with white building shells over aerial imagery" width="1280" height="900" loading="lazy" decoding="async" />
+            </a>
+            <figcaption class="card__body">
+              <h3>Belval district, Luxembourg</h3>
+              <p>Path-traced IFC buildings above LiDAR terrain and aerial imagery from Luxembourg’s Administration du cadastre et de la topographie.</p>
+            </figcaption>
+          </figure>
+          <figure class="card">
+            <a class="card__media" href="{{ '/assets/images/renderer/robot-sensors-docked.webp' | relative_url }}" aria-label="Open full-size capture of Robot sensor workspace">
+              <img src="{{ '/assets/images/renderer/robot-sensors-docked.webp' | relative_url }}" alt="Docked robot sensor panels showing RGB, depth, LiDAR and motion telemetry next to a BIM room" width="1600" height="1000" loading="lazy" decoding="async" />
+            </a>
+            <figcaption class="card__body">
+              <h3>Robot sensor workspace</h3>
+              <p>Live simulated RGB and depth frames, LiDAR ranges, and motion telemetry beside a path-traced IFC inspection scene.</p>
+            </figcaption>
+          </figure>
+        </div>
+        <div class="card__links">
+          <a class="link" href="{{ '/blog/announcing-vulkan-scene-renderer/' | relative_url }}#renderer-gallery">See the full gallery <span aria-hidden="true">→</span></a>
+          <a class="link link--quiet" href="https://github.com/semihguresci/VulkanSceneRenderer/blob/main/docs/images/readme/README.md">Capture settings and credits</a>
+        </div>
+      </section>
 
       <footer class="cv-footer">
         <span>Rendering architecture / GPU performance / Mobile XR</span>

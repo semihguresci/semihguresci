@@ -1,7 +1,7 @@
 ---
 title: "Building a Vulkan 1.4 scene renderer"
 date: 2026-05-01
-last_modified_at: 2026-11-07
+last_modified_at: 2026-12-05
 description: "A look at forward and deferred rendering, scene inspection, and GPU profiling in my C++23 and Vulkan 1.4 renderer."
 excerpt: "Forward and deferred rendering, scene inspection, and GPU profiling in a C++23 and Vulkan 1.4 scene engine."
 tags: [vulkan, graphics, renderer, gltf]
@@ -135,16 +135,22 @@ and relocation. Probe volumes can blend together and follow the camera.
 
 Both require ray-query-capable hardware. Raster shadows are the default and
 fallback. DDGI is off by default and still under development. These features
-extend the raster pipelines. Gaussian splatting and radiance-field rendering
-are not implemented.
+extend the raster pipelines. Gaussian splats and bounded, baked radiance fields
+can also share Forward and Deferred raster views with BIM.
 
 ## Reference path tracing
 
-The current source also includes progressive reference path tracing on
-supported ray-query hardware, with sample diagnostics, scene-linear EXR output
-and optional display denoising. The Sponza views use 512 samples per pixel,
-eight bounces and OptiX display denoising, followed by a native AgX display
-grade. Each camera starts a separate accumulation history.
+The current source includes progressive reference path tracing through Vulkan
+inline ray queries or native Vulkan ray-tracing pipelines, with sample
+diagnostics, scene-linear EXR output and optional display denoising. The Sponza
+views use 512 samples per pixel, eight bounces and OptiX display denoising,
+followed by a native AgX display grade. Each camera starts a separate
+accumulation history.
+
+Both reference backends and DDGI share an adaptive ray-surface metadata budget,
+using live Vulkan heap headroom when available. Explicit fixed limits remain
+available. The [path-tracing guide](https://github.com/semihguresci/VulkanSceneRenderer/blob/main/docs/reference-path-tracing.md) documents
+the two backends and memory controls.
 
 ![Opposite view of Sponza's courtyard, path traced at 512 samples per pixel](/assets/blog/vulkan-scene-renderer/current/sponza-arcade.jpg)
 
@@ -153,6 +159,47 @@ limits. In particular, the chess scene above uses forward rendering because
 its solid-glass paths are unsupported. The
 [reference path-tracing guide](https://github.com/semihguresci/VulkanSceneRenderer/blob/735bedbb3ef82429565ae27bde4657af8dfa1822/docs/reference-path-tracing.md)
 records those limits and the available denoising backends.
+
+## Renderer gallery
+
+The captures show BIM plans and sections, geographic context, and simulated
+sensor inspection in the docked editor.
+
+![Pavilion cutaway rendered with native Vulkan ray tracing and teal floor-plan lines at the source storey elevations](/assets/images/renderer/bim-section-ray.webp)
+
+Native Vulkan ray tracing with a vertical section and floor plans at their
+source storey elevations.
+
+![Orthographic path-traced floor plan through the pavilion's upper storey](/assets/images/renderer/bim-level-plan-path.webp)
+
+An orthographic pavilion plan with a horizontal cut, rendered through inline
+ray-query path tracing.
+
+![Path-traced IFC service-room elevation with cyan water and amber electrical centerlines](/assets/images/renderer/bim-services-elevation-path.webp)
+
+An IFC service elevation with authored water and electrical centerlines,
+shown in cyan and amber.
+
+![Native Tekla House IFC with source-elevation floor plans and docked Scene Controls](/assets/images/renderer/editor-docked.webp)
+
+The dockable Dear ImGui editor combines native IFC inspection with floor-plan
+overlays and scene controls.
+
+![Path-traced Belval district with selectable building shells over LiDAR terrain and aerial imagery](/assets/images/renderer/belval-district-path-traced.webp)
+
+Belval district combines selectable building shells, LiDAR terrain, and draped
+aerial imagery in a path-traced viewport.
+
+![Robot Sensors panel showing simulated RGB, depth, LiDAR and motion telemetry beside a path-traced BIM inspection room](/assets/images/renderer/robot-sensors-docked.webp)
+
+Simulated RGB-D, LiDAR, and motion telemetry appear beside the path-traced
+inspection viewport.
+
+The [renderer gallery](https://github.com/semihguresci/VulkanSceneRenderer/blob/main/docs/images/readme/README.md) records the sample models,
+capture settings, and source credits. The [Belval dataset notes](https://github.com/semihguresci/VulkanSceneRenderer/blob/main/docs/belval-district-map.md)
+link the terrain, orthophoto, and building data from Luxembourg's Administration
+du cadastre et de la topographie (ACT). The [sensor workflow](https://github.com/semihguresci/VulkanSceneRenderer/blob/main/docs/bim-live-robot-sensors.md)
+describes the simulator used in the Robot Sensors capture.
 
 ## Debugging and profiling
 
@@ -202,7 +249,7 @@ of the features described here.
 
 ## Capture notes and credits
 
-The six new beauty renders were captured directly by VulkanSceneRenderer on
+The six November beauty renders were captured directly by VulkanSceneRenderer on
 7 November 2026 at 1920 × 1080, on an NVIDIA GeForce RTX 2080 SUPER. Sponza
 and Tekla use 512 samples per pixel, eight bounces and OptiX display denoising;
 A Beautiful Game uses forward PBR, TAA and two area lights. All six use native
