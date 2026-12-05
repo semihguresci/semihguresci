@@ -42,12 +42,12 @@
   <meta name="color-scheme" content="dark" />
   <link rel="preload" href="{{ '/assets/fonts/manrope-latin.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin />
   <link rel="preload" as="image" type="image/webp" href="{{ '/assets/images/dust-volume-fallback.webp' | relative_url }}?v=20261114-two-spotlights"{% if page.url == '/' %} fetchpriority="high"{% endif %} />
-  <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=20261114-hero-status" />
+  <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=20261114-hero-status&amp;capture=1" />
   <title>{{ seo_title | xml_escape }}</title>
   <meta name="description" content="{{ seo_description | xml_escape }}" />
   <meta name="author" content="{{ site.author_name | xml_escape }}" />
-  <link rel="icon" type="image/svg+xml" href="{{ '/assets/images/favicon.svg' | relative_url }}" />
-  <link rel="apple-touch-icon" sizes="180x180" href="{{ '/assets/images/apple-touch-icon.png' | relative_url }}" />
+  <link rel="icon" type="image/svg+xml" href="{{ '/assets/images/favicon.svg' | relative_url }}?v=sg1" />
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ '/assets/images/apple-touch-icon.png' | relative_url }}?v=sg1" />
   <link rel="alternate" type="application/rss+xml" title="{{ site.title | xml_escape }}" href="{{ '/feed.xml' | relative_url }}" />
   {% if page.noindex %}
   <meta name="robots" content="noindex, follow" />

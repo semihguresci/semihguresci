@@ -348,6 +348,7 @@ body:not(.home) .volume-background::after { content: ""; position: absolute; ins
 .prose a:hover { color: var(--accent-strong); }
 .prose strong { color: var(--text); font-weight: 650; }
 .prose code { padding: 0.14em 0.4em; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); font: 400 0.88em/1.5 var(--font-mono); color: var(--text); }
+.prose :not(pre) > code { overflow-wrap: anywhere; }
 .prose pre { margin: 1.6em 0; padding: 18px 20px; overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: 14px; line-height: 1.65; }
 .prose pre code { padding: 0; border: 0; background: none; font-size: inherit; color: inherit; }
 .prose ul, .prose ol { margin: 0 0 1.25em; padding-left: 1.4em; }
@@ -360,6 +361,12 @@ body:not(.home) .volume-background::after { content: ""; position: absolute; ins
 .prose th { background: var(--surface); font-weight: 600; color: var(--text); white-space: nowrap; }
 .prose td { color: var(--muted); }
 .prose img { width: 100%; height: auto; margin: 2.2em 0 0.8em; border: 1px solid var(--line); border-radius: 14px; background: #eef2f5; }
+
+.prose table:has(img[src*="/capture-api-"]) { display: table; width: 100%; table-layout: fixed; margin: 1.6em 0 0.8em; }
+.prose table:has(img[src*="/capture-api-"]) th,
+.prose table:has(img[src*="/capture-api-"]) td { padding: 5px; border: 0; background: transparent; }
+.prose table:has(img[src*="/capture-api-"]) th { font: 400 clamp(10px, 2.8vw, 13px)/1.5 var(--font-mono); }
+.prose img[src*="/capture-api-"] { margin: 0; border-radius: 8px; background: var(--surface-2); }
 
 .post-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 72px; }
 .post-nav__link { display: grid; gap: 8px; padding: 22px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); transition: border-color 0.2s ease; }
