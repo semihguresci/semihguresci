@@ -124,22 +124,20 @@ description: Semih Güreşçi is a GPU rendering and performance engineer in Lux
     <div class="work reveal">
       <article class="card card--feature">
         <div class="card__media">
-          <picture>
-            <source type="image/webp" srcset="{{ '/assets/blog/vulkan-scene-renderer/current/sponza-daylight.webp' | relative_url }}" />
-            <img src="{{ '/assets/blog/vulkan-scene-renderer/current/sponza-daylight.jpg' | relative_url }}" alt="Sponza courtyard rendered with progressive path tracing in the Vulkan Scene Renderer" width="1920" height="1080" loading="lazy" decoding="async" />
-          </picture>
+          <img src="{{ '/assets/images/renderer/bim-section-ray.webp' | relative_url }}" alt="Ray-traced cutaway of a two-storey building with teal floor-plan overlays at their original elevations" width="1920" height="1200" loading="lazy" decoding="async" />
         </div>
         <div class="card__body">
           <p class="card__kicker">Renderer · C++23 · Vulkan 1.4</p>
           <h3>Vulkan Scene Renderer</h3>
-          <p>A C++23 and Vulkan 1.4 scene engine with forward and deferred raster pipelines, progressive path tracing, layered PBR, and glTF, BIM, and USD inspection.</p>
+          <p>A C++23 and Vulkan 1.4 renderer with forward and deferred rasterization, progressive path tracing, and a native ray-tracing pipeline. The dockable editor combines georeferenced BIM review, Gaussian splats, and synchronized robot sensor capture.</p>
           <ul class="tags" aria-label="Technologies">
             <li>C++23</li>
             <li>Vulkan 1.4</li>
-            <li>glTF · BIM · USD</li>
+            <li>IFC · glTF · USD</li>
           </ul>
           <div class="card__links">
-            <a class="link" href="{{ '/blog/announcing-vulkan-scene-renderer/' | relative_url }}">Read the write-up <span aria-hidden="true">→</span></a>
+            <a class="link" href="{{ '/cv/' | relative_url }}#renderer-captures">Explore the gallery <span aria-hidden="true">→</span></a>
+            <a class="link link--quiet" href="{{ '/blog/announcing-vulkan-scene-renderer/' | relative_url }}">Read the write-up <span aria-hidden="true">→</span></a>
             <a class="link link--quiet" href="https://github.com/semihguresci/VulkanSceneRenderer" target="_blank" rel="noopener">Source code <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new tab)</span></a>
           </div>
         </div>
