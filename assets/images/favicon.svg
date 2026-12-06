@@ -1,5 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SG">
-  <rect width="64" height="64" rx="13" fill="#10161d"/>
-  <polygon fill="#ffc77a" points="14,16 29,16 29,22 17,22 17,29 26,29 30,33 30,44 26,48 10,48 10,42 23,42 23,35 14,35 10,31 10,20"/>
-  <polygon fill="#e8edf2" points="39,16 55,16 55,22 42,22 40,24 40,40 42,42 49,42 49,35 45,35 45,29 55,29 55,48 39,48 34,43 34,21"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Semih Güreşçi">
+  <rect width="32" height="32" rx="7" fill="#10161d"/>
+  <g fill="#ffc77a">
+    <polygon points="5,6 10,6 10,9.5 8.5,9.5 8.5,22.5 10,22.5 10,26 5,26"/>
+    <polygon points="22,6 27,6 27,26 22,26 22,22.5 23.5,22.5 23.5,9.5 22,9.5"/>
+    <polygon points="16.5,8 20.5,8 15.5,24 11.5,24"/>
+  </g>
 </svg>
