@@ -1,5 +1,5 @@
 import { auroraShader } from './aurora.js?v=20261126-polar-sky';
-import { createFlow } from './flow.js?v=20261212-stir';
+import { createFlow } from './flow.js?v=20261212-cylinder';
 
 // The scenes share a canvas, a frame clock, and the tone-mapping pass.
 // Light through dust is a single-scattering volume lit by two spotlights.
@@ -598,7 +598,8 @@ export async function createLightVolume(canvas, options = {}) {
       uniforms[12] = compact.matches ? 1 : 0;
       uniforms[13] = stir?.strength ?? 0;
       uniforms[14] = stir?.spin ?? 0;
-      if (stir) uniforms.set([stir.x, stir.y, stir.vx, stir.vy], 32);
+      // Negative x sends the cylinder home when the pointer leaves the scene.
+      uniforms.set(stir ? [stir.x, stir.y, stir.vx, stir.vy] : [-1, 0, 0, 0], 32);
     } else if (scene === 'aurora') {
       uniforms[12] = aimX / MODEL.ellipsoid[0];
       uniforms[13] = aimY / MODEL.ellipsoid[1];
@@ -805,7 +806,8 @@ function boot(host) {
     stir.strength = stir.held ? 1 : clamp((0.7 - idle) / 0.45, 0, 1);
     // A quick click or tap should still impart a short rotational impulse.
     stir.spin = stir.held ? 1 : clamp((stir.spinUntil - session.time) / 0.22, 0, 1);
-    if (!stir.strength) session.stir = null;
+    // Keep tracking a stationary mouse after its impulse has faded.
+    if (!stir.strength && stir.touch) clearStir();
   }
 
   function clearStir() {
@@ -951,6 +953,7 @@ function boot(host) {
       };
       stir.x = x;
       stir.y = y;
+      stir.touch = event.pointerType === 'touch';
       stir.movedAt = session.time;
       stir.held = Boolean(event.buttons & 1);
       return;

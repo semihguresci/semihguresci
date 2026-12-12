@@ -4,12 +4,13 @@ const width = 288;
 const height = 128;
 const nodes = width * height;
 const ticksPerSecond = 360;
+const home = [56, 64];
 
 const shader = /* wgsl */ `
 const W = ${width}u;
 const H = ${height}u;
 const N = W * H;
-const cylinder = vec2f(56, 64);
+const home = vec2f(${home.join(', ')});
 const radius = 10.0;
 const speed = 0.085;
 const reynolds = 160.0;
@@ -32,32 +33,61 @@ fn viewScale() -> f32 {
   return select(clamp(146. * u[0].x / u[0].y, 366., 448.), 234., u[3].x > 0.5);
 }
 
+fn viewSlope() -> f32 {
+  return select(0.30, 0.13, u[3].x > 0.5);
+}
+
 fn latticeVector(uv: vec2f) -> vec2f {
-  let slope = select(0.30, 0.13, u[3].x > 0.5);
+  let slope = viewSlope();
   let d = uv * u[0].xy * (viewScale() / u[0].x);
   return vec2f(d.x - slope * d.y, d.y + slope * d.x) * inverseSqrt(1.0 + slope * slope);
 }
 
 fn latticePoint(uv: vec2f) -> vec2f {
   let origin = select(vec2f(0.55, 0.54), vec2f(0.23, 0.235), u[3].x > 0.5);
-  return cylinder + latticeVector(uv - origin);
+  return home + latticeVector(uv - origin);
+}
+
+// Keep the centre with the nine population planes. Each tick reads a
+// consistent position, even when a frame contains several dispatches.
+fn cylinder() -> vec2f {
+  return vec2f(src[9u * N], src[9u * N + 1u]);
+}
+
+fn pointerPoint() -> vec2f {
+  if (u[8].x < 0.) { return home; }
+  let margin = (radius + 3.) / viewScale();
+  let left = select(0.5, margin, u[3].x > 0.5);
+  let p = latticePoint(vec2f(clamp(u[8].x, left, 1. - margin), u[8].y));
+  // Keep the rim clear of the periodic seam. Compensate for the tilt
+  // so the cylinder still follows horizontal motion along the edges.
+  let y = clamp(p.y, 26., f32(H) - 26.);
+  return vec2f(clamp(p.x + (p.y - y) * viewSlope(), 28., f32(W) - 32.), y);
+}
+
+fn moveCylinder(center: vec2f, goal: vec2f) -> vec2f {
+  // Ease toward the pointer, advancing less than one cell per tick.
+  let delta = goal - center;
+  let d = length(delta);
+  if (d < 0.01) { return goal; }
+  return center + delta * min(0.06, 0.85 / d);
 }
 
 fn interactionMask(point: vec2f) -> f32 {
   // Keep the forcing clear of the inlet, outlet and periodic seam.
   return smoothstep(2., 19., point.x) * (1. - smoothstep(241., 266., point.x))
-       * (1. - smoothstep(42., 58., abs(point.y - cylinder.y)));
+       * (1. - smoothstep(42., 58., abs(point.y - home.y)));
 }
 
 fn brushRadius() -> f32 {
-  return mix(10., 14., u[3].z);
+  // A held pointer must reach the fluid beyond the solid surface.
+  return mix(10., 22., u[3].z);
 }
 
-fn stir(point: vec2f, v: vec2f) -> vec2f {
+fn stir(point: vec2f, v: vec2f, center: vec2f) -> vec2f {
   let strength = u[3].y;
   if (strength == 0.) { return vec2f(0); }
   let spin = u[3].z;
-  let center = latticePoint(u[8].xy);
   let delta = point - center;
   let brush = brushRadius();
   let falloff = 1. - dot(delta, delta) / (brush * brush);
@@ -101,15 +131,30 @@ fn advance(@builtin(global_invocation_id) id: vec3u) {
     momentum += f[i] * vec2f(directions[i]);
   }
   let v = momentum / rho;
-  let solid = distance(vec2f(id.xy), cylinder) <= radius;
-  let dv = stir(vec2f(id.xy), v);
+  let goal = pointerPoint();
+  let previous = cylinder();
+  let center = moveCylinder(previous, goal);
+  if (node == 0u) {
+    dst[9u * N] = center.x;
+    dst[9u * N + 1u] = center.y;
+  }
+  let offset = vec2f(id.xy) - center;
+  let solid = dot(offset, offset) <= radius * radius;
+  // Relax newly disturbed cells more gently during fast sweeps.
+  let motion = smoothstep(0., 0.2, distance(center, previous));
+  let rate = mix(omega, 1., motion * (1. - smoothstep(radius + 1., radius + 5., length(offset))));
+  let dv = stir(vec2f(id.xy), v, goal);
   for (var i = 0u; i < 9u; i++) {
     var value = f[i];
     if (solid) {
-      value = f[opposite[i]];
+      // Only reflect links leading back into the fluid. Keep the interior
+      // at rest so movement uncovers calm fluid instead of trapped waves.
+      let next = offset + vec2f(directions[i]);
+      let reflected = mix(f[opposite[i]], weights[i], motion * 0.6);
+      value = select(weights[i], reflected, dot(next, next) > radius * radius);
     } else if (id.x > 0u && id.x < W - 1u) {
       let eq = equilibrium(i, rho, v);
-      value += omega * (eq - value);
+      value += rate * (eq - value);
       // The exact difference of equilibria adds momentum without adding mass.
       if (any(dv != vec2f(0))) {
         value += equilibrium(i, rho, v + dv) - eq;
@@ -129,7 +174,7 @@ fn advance(@builtin(global_invocation_id) id: vec3u) {
 @compute @workgroup_size(32)
 fn integrate(@builtin(global_invocation_id) id: vec3u) {
   let x = i32(id.x);
-  var flux = -cylinder.y;
+  var flux = -home.y;
   var prev = textureLoad(velocity, vec2i(x, 0), 0).xy;
   for (var y = 0; y < i32(H); y++) {
     let v = textureLoad(velocity, vec2i(x, y), 0).xy;
@@ -161,16 +206,16 @@ fn wake(@builtin(position) frag: vec4f) -> @location(0) vec4f {
   let res = u[0].xy;
   let uv = frag.xy / res;
   let p = latticePoint(uv);
-  let r = distance(p, cylinder);
+  let r = distance(p, cylinder());
   let sample = textureSampleLevel(velocity, linearSampler, (p + 0.5) / vec2f(f32(W), f32(H)), 0.0);
   let intensity = length(sample.xy);
   let spin = smoothstep(0.001, 0.165, abs(sample.w));
-  let band = exp(-0.00094 * (p.y - cylinder.y) * (p.y - cylinder.y));
+  let band = exp(-0.00094 * (p.y - home.y) * (p.y - home.y));
   let cold = vec3f(0.012, 0.42, 1.0);
   let warm = vec3f(1.0, 0.24, 0.027);
   let ink = mix(cold, warm, smoothstep(-0.02, 0.02, sample.w));
   let travel = p.x - u[5].w * 30.6;
-  let flux = mix(p.y - cylinder.y + 0.5, sample.z, smoothstep(0., 18., p.x));
+  let flux = mix(p.y - home.y + 0.5, sample.z, smoothstep(0., 18., p.x));
   let light = filament(flux * 0.46, travel * 0.09)
             + 0.4 * filament(flux * 0.77, travel * 0.19);
   let fast = smoothstep(1.01, 1.48, intensity);
@@ -178,15 +223,15 @@ fn wake(@builtin(position) frag: vec4f) -> @location(0) vec4f {
   let streak = vec3f(0.02, 0.35, 0.63) * (band * 0.31 + fast);
   color += (streak + ink * spin * 1.4) * (0.13 + light * 0.98);
   color += ink * spin * spin * 0.44;
-  color = mix(color, vec3f(0.0025, 0.005, 0.010), smoothstep(40., 63., abs(p.y - cylinder.y)));
+  color = mix(color, vec3f(0.0025, 0.005, 0.010), smoothstep(40., 63., abs(p.y - home.y)));
   let surface = r - radius;
   let edge = viewScale() / res.x;
   let rim = exp(-abs(surface) / edge);
   color = mix(vec3f(0.004, 0.008, 0.016), color, smoothstep(-edge, edge, surface));
   color += vec3f(0.45, 0.75, 1.0) * (0.75 * rim + 0.08 * exp(-abs(surface) * 0.7));
   // Trace the active footprint while the fluid gathers momentum.
-  if (u[3].y > 0.) {
-    let center = latticePoint(u[8].xy);
+  if (u[3].y > 0. && surface > 0.) {
+    let center = pointerPoint();
     let delta = p - center;
     let d = length(delta);
     let phase = u[5].w * 4.0;
@@ -206,7 +251,8 @@ async function initialState() {
   const response = await fetch(new URL('../images/flow-seed.bin', import.meta.url));
   const data = new Uint8Array(await response.arrayBuffer());
   if (!response.ok || data.length !== nodes * 3) throw new Error('Invalid CFD starting field');
-  const result = new Float32Array(nodes * 9);
+  const result = new Float32Array(nodes * 9 + 2);
+  result.set(home, nodes * 9);
   for (let i = 0; i < nodes; i++) {
     const x = (data[i * 3] - 128) / 700;
     const y = (data[i * 3 + 1] - 128) / 700;
@@ -258,18 +304,20 @@ export async function createFlow(device, uniformBuffer, sampler) {
     layout: integrate.getBindGroupLayout(0),
     entries: [{ binding: 4, resource: view }, { binding: 6, resource: streamlines.createView() }]
   });
-  const group = device.createBindGroup({
+  const displayGroups = buffers.map(buffer => device.createBindGroup({
     layout: display.getBindGroupLayout(0),
     entries: [
+      { binding: 0, resource: { buffer } },
       { binding: 3, resource: { buffer: uniformBuffer } },
       { binding: 4, resource: streamlines.createView() },
       { binding: 5, resource: sampler }
     ]
-  });
+  }));
   let parity = 0;
   let pending = 1;
   return {
-    display, group,
+    display,
+    get group() { return displayGroups[parity]; },
     simulate(encoder, dt, timestampWrites) {
       // Bound catch-up work on slow devices and when returning from another tab.
       pending += Math.min(12, dt * ticksPerSecond);
