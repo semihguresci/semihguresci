@@ -1,40 +1,22 @@
 ---
-title: "GPU memory experiments: a guide to the 45-study series"
+title: "GPU memory experiments: a guide to 48 Vulkan studies"
 date: 2026-10-23
+last_modified_at: 2026-12-12
 tags: [gpu, memory, vulkan, experiments]
-excerpt: "A nine-part tour of 45 Vulkan compute experiments, from dispatch timing and data layout to subgroup algorithms and rendering workloads."
+excerpt: "Ten articles on measuring GPU memory access, from the cost of a dispatch to the way neighboring lanes read a buffer or image. Includes the raw measurements and case medians for all 48 experiments."
 featured: true
 category: "GPU performance"
 ---
 
-I built the GPU memory access benchmark to make memory decisions easier to
-test. A particle layout, a shared-memory tile, or a compacted work list can
-look convincing in source code. The useful question is what changes when it
-runs: the addresses requested, the amount of useful work, the synchronization,
-the output contract, and the time required to produce that output.
+When a particle update runs faster after I split a structure into arrays, I want to know what else changed. Did both kernels still read and write the same fields? Where did the buffers live? Would the next pass need to put the record back together?
 
-The project now contains 45 Vulkan compute experiments. This series walks
-through their implementations and the October 23 collection, connecting the
-small kernels to decisions in a rendering engine. Each article explains the
-experiment, shows selected measurements, and identifies the next control that
-would make the result more informative.
+I built a [Vulkan compute benchmark](https://github.com/semihguresci/gpu-memory-access-benchmark) to make those questions testable. Each article starts with a choice I might make in a renderer, shows the GPU timings and explains which assumptions survived the comparison.
 
-The [project repository](https://github.com/semihguresci/gpu-memory-access-benchmark)
-contains the implementation. The measurements used here are also available as
-[raw JSON snapshots and a hash manifest](/assets/blog/gpu-memory-experiments-2026-10-23/data/manifest.json)
-and an [all-case median table](/assets/blog/gpu-memory-experiments-2026-10-23/data/summary.csv).
-The snapshots preserve the evidence behind these articles even as the project
-changes.
+**Updated 12 December 2026.** I revisited the first 45 studies and added [three experiments on pointer chains, block order and image fetches](/blog/gpu-memory-experiments-46-48-pointer-chains-and-memory-locality/). I also corrected several comparisons. If you have an older copy of the results, the [original October manifest](/assets/blog/gpu-memory-experiments-2026-10-23/data/manifest.json) still identifies that collection.
 
-The earlier articles on this site describe older collections. Several
-workloads, output checks, and byte formulas changed before the October run,
-so those historical ratios should be read with their own methods and sizes.
-This series uses the downloadable October snapshots throughout.
+## Where to start
 
-## Reading the series
-
-The order moves from establishing a measurement to assembling larger pieces
-of GPU work. Each article can also be read on its own.
+If you're deciding how to lay out particle data, start with [part 2](/blog/gpu-memory-experiments-06-10-layout-padding-and-precision/). If the question is whether a copy to device-local memory pays for itself, [part 6](/blog/gpu-memory-experiments-26-29-alignment-heaps-and-shared-memory/) measures that crossover. For a shader with scattered reads, [part 10](/blog/gpu-memory-experiments-46-48-pointer-chains-and-memory-locality/) shows how to change the grouping of requests while visiting the same words.
 
 | Part | Experiments | Main question |
 | --- | --- | --- |
@@ -47,102 +29,48 @@ of GPU work. Each article can also be read on its own.
 | [7. Subgroups, transpose, and radix sort](/blog/gpu-memory-experiments-30-34-subgroups-transpose-and-radix-sort/) | 30–34 | How do local primitives become portable building blocks for larger algorithms? |
 | [8. Occupancy and rendering data](/blog/gpu-memory-experiments-35-39-occupancy-and-rendering-data/) | 35–39 | What do resource and rendering proxies actually establish? |
 | [9. Queues, fusion, and reproducibility](/blog/gpu-memory-experiments-40-45-queues-fusion-and-reproducibility/) | 40–45 | Where do scheduling, stage boundaries, and repeated measurements enter the result? |
+| [10. Pointer chains, block order, and image fetches](/blog/gpu-memory-experiments-46-48-pointer-chains-and-memory-locality/) | 46–48 | What changes when I vary dependencies, the addresses grouped into a subgroup, or the storage representation? |
 
-## The collection behind the numbers
+## Three results I had to revisit
 
-All nine parts use measurement revision
-`2026-10-23-integrity-fixes`. The collection contains 5,205 timed rows; every
-row passed its configured output checks. Separate development runs exercised
-all 45 experiments with Vulkan validation enabled. Those runs serve a
-different purpose from the uninstrumented timings used in the articles.
+**A passing check can share the bug.** In experiment 10 the CPU packer turned small finite inputs into infinity, and the reference used the same packer. At the largest size the maximum absolute error against FP32 was 0.981464 in October. With corrected rounding it was **0.000728**. I checked the encoded bits of all 2,581,110 input values against an independent binary16 conversion. [Part 2 explains the two error measures](/blog/gpu-memory-experiments-06-10-layout-padding-and-precision/).
 
-| Setting | Collection value |
-| --- | --- |
-| GPU | NVIDIA GeForce RTX 2080 SUPER |
-| Driver | NVIDIA 610.88 |
-| Device API | Vulkan 1.4.341 |
-| Timed samples | Five per variant, size, and dispatch-count case |
-| Warmups | Two per case |
-| Requested total scratch | 32 MiB per experiment; 128 MiB for radix sort, experiment 34 |
-| Primary comparison | Median GPU time at an explicitly stated problem size and dispatch count |
-| Export schema | 1.2.0 |
+**A copy has a break-even point.** At 1,398,016 elements, staging data through device-local buffers took **1.741 times** the direct GPU time for one dispatch. With two dispatches per transfer pair the ratio was **0.908**. Both timings include the work each path needs on the GPU. Measuring only the kernel would have answered a different question.
 
-The scratch setting is a total buffer-payload budget. It does not mean every
-variant processes 32 MiB of useful input, and it excludes allocation padding.
-Different representations and auxiliary buffers leave different amounts for
-logical elements. A result therefore needs its element count as well as the
-command-line setting.
+![Median GPU time per kernel for direct access and staged access including upload and readback. The lines cross between one and two kernels.](/assets/blog/gpu-memory-experiments-2026-12-12/charts/heap_placement_reuse_amortization.png)
 
-These exports came from a working tree with uncommitted changes. Their base
-Git revision alone does not identify the measured program. Each raw file
-also records its binary, source-tree, and shader-bundle hashes. The download
-manifest binds the copied data and figures by SHA-256; it does not imply that
-the current public branch already contains that exact build.
+**Two strategies need the same work.** For the visibility test I now give both strategies the same entities and check the same visible IDs. For the work queue I preserve the cost of every task in order. Even a matching average can hide an expensive group of tasks that lands on adjacent lanes. [Part 8](/blog/gpu-memory-experiments-35-39-occupancy-and-rendering-data/) and [part 9](/blog/gpu-memory-experiments-40-45-queues-fusion-and-reproducibility/) show those controls.
 
-## Three quantities to keep separate
+## Read the measurements
 
-GPU time measures an interval chosen by the implementation. Most studies
-time a dispatch or a sequence of dispatches and their required dependencies.
-Experiment 28 sums upload, kernel, and readback intervals. A fused pipeline
-and a staged pipeline can therefore have different timing scopes from a
-single arithmetic kernel.
+The [summary CSV](/assets/blog/gpu-memory-experiments-2026-12-12/data/summary.csv) contains **1,227 cases**. Each groups five timed rows by experiment, variant, problem size and dispatch count. The [manifest](/assets/blog/gpu-memory-experiments-2026-12-12/data/manifest.json) lists the 48 raw JSON downloads, their measurement revisions and the SHA-256 hashes of the files and figures. Each experiment also has a direct download in its article.
 
-Throughput expresses useful logical work per second. A complete radix sort
-still sorts one input stream, even when its implementation launches 12 or 24
-dispatches. Counting the same keys once per pass would make extra work look
-like extra useful output.
+| Setting | Value |
+|---|---|
+| GPU and driver | NVIDIA GeForce RTX 2080 SUPER, 610.88 |
+| Vulkan device API | 1.4.341 |
+| Samples | Two warmups, then five timed iterations per case |
+| Scratch budget | 32 MiB by default in this collection, 64 MiB for 35, 128 MiB for 34, 47 and 48 |
+| Output checks | 6,135 of 6,135 timed rows passed their configured checks |
+| Validation layers | Disabled for timing. A separate synchronization-validation run covered all 48 experiments. |
 
-Bandwidth also needs a numerator. Some studies count useful field bytes;
-others estimate source-level reads, writes, or atomic operations. Repeated
-requests may be served by caches, and the estimates do not report hardware
-DRAM transactions. I compare GB/s only with its experiment's byte definition
-in view. The articles identify the important formulas where they affect the
-comparison.
+The December edition combines two collections on the same GPU. Each experiment uses a single revision. I kept the original run dates and build information in the downloads.
 
-## Correctness checks have boundaries too
+| Measurement revision | Experiments | Timed rows |
+|---|---|---:|
+| `2026-12-12-benchmark-integrity` | 01, 05–11, 23–26, 28, 35, 38–40, 44, 46–48 | 4,265 |
+| `2026-11-08-remaining-review-fixes` | 02–04, 12–22, 27, 29–34, 36–37, 41–43, 45 | 1,870 |
 
-Several repairs made the experiment contracts clearer before this
-collection. Layout variants now match their active field operations. The
-register study keeps 32 chains and 256 state updates constant. The barrier
-study publishes one immutable shared seed. All eight measured frames in the
-coherence study retain separate validated outputs. Subgroup scans and
-compaction use explicit logical indexing instead of assuming that lane IDs
-match workgroup-local IDs.
+The December runs used [commit ae3621e](https://github.com/semihguresci/gpu-memory-access-benchmark/tree/ae3621eacc55bb1da92d7bd515a30bba34032962) from a clean checkout. The November runs included uncommitted changes. Their raw exports record the binary, source-tree and shader hashes. The [validation record](https://github.com/semihguresci/gpu-memory-access-benchmark/blob/f67a3f397a03eead062d2748bfc684ecca78b74e/docs/experiment_integrity_fixes.md) explains the changes between revisions.
 
-There is also a useful unresolved warning in the frozen evidence. Experiment
-10's host float-to-half converter compares a signed exponent with an
-unsigned overflow threshold. Zero and sufficiently small finite values can
-be encoded as infinity. Its format-specific CPU oracle uses the same
-converter, so passing that oracle can coexist with a large error against
-the common fp32 reference. Part 2 explains the finding and excludes this
-fp16 path from precision recommendations. The dataset preserves the observed
-result rather than silently replacing it with an expected one.
+## What to compare
 
-This is why the articles describe the oracle, as well as the pass count.
-A passing row establishes agreement with the implemented check. Independent
-reference values and boundary cases are needed to test the check itself.
+I read the **GPU interval** first. A dispatch time excludes CPU setup. A chain can include dependencies between dispatches. Experiment 28 adds the upload and readback times for the staged path, while experiment 35 times the compute work after staging. Those measurements serve different decisions.
 
-## What I would measure next
+Then I check **what was counted**. A radix sort processes one logical stream of keys even when it takes 24 dispatches. A storage layout can hold 64 useful bytes in a 112-byte record. Some GB/s columns count useful payload and others estimate shader requests, including eight bytes for a 32-bit atomic read-modify-write where specified. Physical traffic needs its own measurement.
 
-The current collection is one GPU, one driver, and five samples within each
-run. It is useful for inspecting implementations and finding large effects.
-It cannot establish statistical significance for small differences or
-predict a ranking on another device. A measured curve also leaves several
-possible explanations open: instruction selection, scheduling, placement,
-coalescing, cache reuse, and synchronization can interact.
+Finally, I check the **working set**. The scratch setting covers the total live buffer payload. Different layouts and auxiliary buffers leave different amounts for useful data. I compare medians at matching logical counts, then look for the result to hold at other sizes.
 
-The next controls follow directly from those gaps: repeat independently
-collected runs with varied ordering; separate permutations within a block
-from permutations between blocks; add dependent-load latency and independent
-load-chain studies; compare actual memory types at several reuse counts;
-and inspect compiler output or supported counters before naming occupancy,
-bank conflicts, or cache-hit rates as the cause.
+These are five samples within a run on one GPU. For a shipping decision I would repeat the runs in different orders, measure the target device and include the pass that consumes the result.
 
-For rendering, the larger step is to connect the proxy's output to the
-consumer that makes it useful. That means dependent BVH traversal, downstream
-visibility work, actual indirect execution, or genuinely concurrent queues,
-with the complete path measured. Each part ends near that boundary so the
-next experiment has a concrete purpose.
-
-Start with [dispatch and measurement](/blog/gpu-memory-experiments-01-05-dispatch-and-measurement/),
-or use the table above to jump to the memory decision you are working on.
+[Start with dispatch and measurement](/blog/gpu-memory-experiments-01-05-dispatch-and-measurement/)

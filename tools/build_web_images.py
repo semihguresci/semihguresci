@@ -26,8 +26,8 @@ VARIANTS = (
         90,
     ),
     (
-        "assets/blog/gpu-memory-experiments-2026-10-23/charts/aos_vs_soa_gpu_ms_vs_size.png",
-        "assets/blog/gpu-memory-experiments-2026-10-23/charts/aos_vs_soa_gpu_ms_vs_size.webp",
+        "assets/blog/gpu-memory-experiments-2026-12-12/charts/aos_vs_soa_gpu_ms_vs_size.png",
+        "assets/blog/gpu-memory-experiments-2026-12-12/charts/aos_vs_soa_gpu_ms_vs_size.webp",
         1200,
         90,
     ),

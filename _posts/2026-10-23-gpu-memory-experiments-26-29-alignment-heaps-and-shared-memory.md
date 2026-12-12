@@ -1,99 +1,120 @@
 ---
-title: "GPU memory experiments 26–29: alignment, heaps, and shared memory"
+title: "GPU memory experiments, part 6: alignment, heaps, and shared memory"
 date: 2026-10-23
-og_image: /assets/blog/gpu-memory-experiments-2026-10-23/charts/warp_level_coalescing_alignment_median_gpu_ms.png
+last_modified_at: 2026-12-12
+og_image: /assets/blog/gpu-memory-experiments-2026-12-12/charts/warp_level_coalescing_alignment_median_gpu_ms.png
 og_image_alt: "Contiguous shifted-source timings for six offsets"
 tags: [gpu, memory, vulkan, experiments]
 excerpt: "Four Vulkan studies separate contiguous offsets, access permutations, staging costs, and shared-memory stride from the hardware mechanisms their names suggest."
 ---
 
-“Memory performance” can mean the shape of neighboring addresses, the order in which a working set is visited, the heap backing a buffer, or the arrangement of data inside a workgroup. I find it useful to put those questions beside one another because an apparently simple bandwidth result often combines several of them.
+**Part 6 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: reduction, scan, and compaction](/blog/gpu-memory-experiments-21-25-reduction-scan-and-compaction/) · [Next: subgroups, transpose, and radix sort](/blog/gpu-memory-experiments-30-34-subgroups-transpose-and-radix-sort/)
 
-This sixth part of my [GPU memory experiment series](/blog/gpu-memory-experiments-series/) covers experiments 26–29. The source is the corrected `2026-10-23-integrity-fixes` collection: RTX 2080 SUPER, NVIDIA driver 610.88, Vulkan 1.4.341, five timed samples following two warmups. Each experiment used a **32 MiB total scratch budget**, with its logical count fitted to the resources it retains.
+A device-local kernel took 0.028576 ms. I could have stopped there and recommended staging. By the time I included the copies, the direct path was faster. Running the kernel just twice on the same buffers changed the answer again.
 
-All timed rows passed their correctness checks. I recomputed the medians from those rows, keeping each stated problem size and dispatch count explicit. This remains a small exploratory collection on one GPU; the numbers are observations of particular implementations, not direct measurements of cache misses, bank conflicts, or physical bus bandwidth.
+That result sits alongside three other ways to change memory access. I shift a contiguous source, permute a gather and change the spacing between words in shared memory. The controls matter because each of those experiments can produce a number called GB/s.
 
-## 26: move the source base while keeping contiguous access
+For this part of the December evidence set, experiments 26 and 28 ran on **12 December 2026** and 27 and 29 on **8 November 2026**. Both collections used a GeForce RTX 2080 SUPER, NVIDIA driver 610.88 and Vulkan 1.4.341. Each experiment had a **32 MiB total scratch budget**.
 
-Experiment 26 shifts the input base by 0, 4, 8, 16, 32, or 64 bytes. Each invocation still loads one uint32 and writes one uint32 at a contiguous destination. The shader applies the same integer transform using the loaded value and logical index. Extra source space makes every shifted range valid.
+I recomputed each median from five timed samples after two warmups. All 130 timed rows passed their output checks. Vulkan validation layers were off. Experiments 26, 27 and 29 time a single dispatch and the dependency for host visibility. Experiment 28 separates the GPU stages from the wall clock.
 
-The CPU reference uses the selected offset to compute every expected output. Each measured iteration checks the output and verifies that the source is unchanged. Workgroup size remains 256, and the logical count is common across offsets.
+## 26. Move the base and keep the lanes contiguous
 
-At `N=4,194,048`, one dispatch:
+Every invocation reads one unsigned 32-bit word, applies the same integer transform and writes one word to a contiguous destination. I move the starting source address by up to 64 bytes. Sixteen extra words at the end of the source keep every shifted range valid.
 
-| Source offset | Median GPU ms | Useful payload GB/s |
-|---|---:|---:|
-| 0 bytes | 3.447712 | 9.731783 |
-| 4 bytes | 3.432928 | 9.773693 |
-| 8 bytes | 1.620768 | 20.701534 |
-| 16 bytes | 2.086592 | 16.079993 |
-| 32 bytes | 3.369888 | 9.956528 |
-| 64 bytes | 1.503680 | 22.313514 |
+The workgroup size stays at 256 and each case processes 4,194,048 elements. The offset selects a different slice of the deterministic source. After every iteration I check the input and each expected output for that offset.
 
-The useful numerator is eight bytes per output: one four-byte load and one four-byte store. It does not count extra memory transactions that an implementation might request.
+| Source offset | Median GPU ms | Useful GB/s | Bandwidth change |
+|---:|---:|---:|---:|
+| 0 bytes | 1.499296 | 22.378759 | 0.000% |
+| 4 bytes | 1.504192 | 22.305918 | −0.325% |
+| 8 bytes | 1.503424 | 22.317313 | −0.275% |
+| 16 bytes | 1.504960 | 22.294535 | −0.376% |
+| 32 bytes | 1.503296 | 22.319213 | −0.266% |
+| 64 bytes | 1.503040 | 22.323015 | −0.249% |
 
-These medians do not support a simple monotonic misalignment penalty. In particular, the 64-byte offset is ahead of the unshifted case in this snapshot. I would repeat the collection with varied ordering and inspect transaction counters before explaining that difference. The offset also selects a different slice of the deterministic source; the access structure and transform remain the same, but the output values are checked with an offset-specific oracle.
+The numerator stays at eight useful bytes per output. I divide each median rate by the unshifted rate, subtract one and multiply by 100. A negative change means lower bandwidth. Even the largest drop here was below 0.4%, and the sample ranges overlap the unshifted case.
 
-The experiment's “warp-level” name should not be read as a portable promise about subgroup width. The recorded 32-lane grouping is an interpretation aid, not a rule that every Vulkan device executes workgroups that way. The next useful extension would vary actual access width and source/destination alignment independently.
+All six offsets preserve four-byte alignment. This tests where a contiguous run of words starts. It leaves access width and destination alignment fixed. A 32-lane grouping in the notes helps describe the pattern, but Vulkan devices can use other subgroup sizes. I would need transaction counters to connect a small change in time to additional memory requests.
 
-![Contiguous shifted-source timings for six offsets](/assets/blog/gpu-memory-experiments-2026-10-23/charts/warp_level_coalescing_alignment_median_gpu_ms.png)
+![Contiguous shifted-source timings for six offsets](/assets/blog/gpu-memory-experiments-2026-12-12/charts/warp_level_coalescing_alignment_median_gpu_ms.png)
 
-[Experiment 26 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/26_warp_level_coalescing_alignment.json).
+[Experiment 26 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/26_warp_level_coalescing_alignment.json).
 
-## 27: preserve the footprint and permute its visits
+## 27. Visit the same words in a different order
 
-Experiment 27 uses an index buffer for every variant. Sequential mode stores the identity permutation. Block-shuffled mode reorders 32-element blocks but preserves order within a block. Random mode shuffles all indices. Each permutation visits the same source elements exactly once; even the sequential reference pays for reading its index.
+Even the sequential shader reads an index buffer. I fill it with the identity permutation, a shuffle of whole 32-element blocks or a shuffle of individual elements. Each permutation visits the same 2,796,032 source words once. Each invocation loads an index, reads the selected source value and stores a transformed output at its own position.
 
-The shader loads the index, loads the selected source value, computes a deterministic transform, and writes one output. That gives a requested payload of twelve bytes per logical element. The CPU checks the permutation buffer, source values, and every output after each timed run.
+That makes the requested payload twelve bytes per invocation. The source alone occupies **11,184,128 bytes**. The index and output buffers account for another two spans of that size. The CPU checks all three buffers against the selected permutation and transform.
 
-At `N=2,796,032`, one dispatch, sequential mode measured **4.301120 ms**, block-shuffled **4.276512 ms**, and random **11.090304 ms**. The source working set was **11,184,128 bytes**, distinct from the total budget containing source, indices, and output.
-
-The near-equal sequential and block-shuffled medians suggest that this case tolerates reordering at that block granularity. I would not interpret their small difference as a ranking. The random case loses the same within-block structure, but timing alone does not identify how much of its change comes from coalescing, cache behavior, or scheduling.
-
-This is a useful gather pattern comparison because the unique source footprint is held fixed. It is not a dependent pointer chase, a cache-capacity measurement, or proof that a specific cache “thrashes.” A follow-up could independently permute positions inside each block and the order of the blocks, then repeat at several working-set sizes.
-
-[Experiment 27 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/27_cache_thrashing_random_vs_sequential.json).
-
-## 28: the kernel and the data journey need separate timings
-
-Experiment 28 executes the same transform directly on host-visible buffers or on device-local buffers with explicit upload and readback copies. The logical output is identical. Every timed iteration checks the full output against a common CPU reference and verifies the corresponding host-side source.
-
-The corrected budgeting counts **six simultaneously live buffers**: direct input/output, staging input/output, and device input/output. At `N=1,398,016`, each payload spans **5,592,064 bytes**. All six total **33,552,384 bytes**, within the 33,554,432-byte budget. The direct path actively uses two buffers; the staged path uses four. These active sets are not substitutes for the full live-allocation count.
-
-The export also records actual memory selection. Host and staging resources used **type 3, heap 1, flags 6**, meaning host-visible plus host-coherent. Device resources used **type 1, heap 0, flags 1**, meaning device-local. These properties describe the selected implementation, not a universal physical location inferred from the variant name. Vulkan distinguishes the properties in its [memory-property definition](https://docs.vulkan.org/refpages/latest/refpages/source/VkMemoryPropertyFlagBits.html); host visibility and device locality can coexist on other memory types.
-
-At this size, with one compute dispatch, direct access had a median GPU path of **0.517760 ms**. The staged path's median was **2.166528 ms**. Its individual stage medians were:
-
-| Staged operation | Median ms |
+| Source order | Median GPU ms |
 |---|---:|
-| Upload | 1.072096 |
-| Kernel | 0.025952 |
-| Readback | 1.068224 |
+| Sequential | 1.731520 |
+| Shuffled blocks, consecutive within each block | 1.725664 |
+| Fully shuffled | 10.061312 |
 
-The headline path value is the median of each iteration's upload-plus-kernel-plus-readback sum. Adding independently computed stage medians need not reproduce that median exactly. CPU submission gaps are outside the GPU sum; wall-clock timing includes them along with filling and validation.
+The fully shuffled gather took **5.81×** as long as the sequential one. Keeping each block intact brought the median back within 0.006 ms of sequential, even with the blocks out of order.
 
-The device-local kernel is short in this collection, but this one-upload/one-dispatch/one-readback path does not repay its copies. I would test upload once, run several consumers, and read back only the required result before deciding whether staging fits an application. Useful-payload GB/s here divides kernel payload by the whole GPU path time, so it is not a PCIe or DRAM bandwidth measurement. Allocation padding is recorded separately from the payload budget, and physical residency is not measured.
+If I could cheaply group nearby accesses without putting the entire stream in order, I'd try that first. This run still mixes several effects, including how neighboring requests combine and how the cache serves them. The index for the next invocation is independent, so there's no dependent pointer chase here. Experiment 47 in this series takes the block ordering and within-block ordering apart.
 
-![Direct and staged summed GPU-path timings](/assets/blog/gpu-memory-experiments-2026-10-23/charts/heap_placement_gpu_path_ms.png)
+[Experiment 27 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/27_cache_thrashing_random_vs_sequential.json).
 
-[Experiment 28 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/28_device_local_vs_host_visible_heap_placement.json).
+## 28. How many uses pay for a copy?
 
-## 29: shared-memory stride is a control, bank conflict is a hypothesis
+The direct shader reads and writes host-visible buffers. The staged version uploads once, runs the same transform on device-local buffers and reads back once. I repeat the kernel `K` times on **both** paths. Each dispatch reads the same input and overwrites the same output, with a write dependency between consecutive dispatches.
 
-Experiment 29 writes each lane's value at a shared-memory address separated by a configurable stride. After publication, every lane runs sixteen iterations reading neighboring logical lanes and updating an integer accumulator. Strides are 1, 2, 4, 8, 16, and 32 words; `padded_fix` uses 33.
+I kept the single-kernel case in the comparison. It turns out to be the only measured point at which the staged GPU path took longer.
 
-Every variant performs the same logical reads and arithmetic and produces the same mathematical result. The CPU reproduces the workgroup data and accumulator, checking all outputs. Address spacing changes; the useful work does not.
+| Kernels per group | Direct GPU ms | Staged GPU ms | Staged / direct |
+|---:|---:|---:|---:|
+| 1 | 0.508032 | 0.884704 | 1.741 |
+| 2 | 1.010912 | 0.918304 | 0.908 |
+| 4 | 2.014784 | 0.976096 | 0.484 |
+| 16 | 8.041312 | 1.321792 | 0.164 |
+| 64 | 33.032672 | 2.708192 | 0.082 |
 
-All variants use the same shader declaration, `256 * 33` shared uint32 values: **33,792 bytes per workgroup**. A small active span in the stride-one case does not imply a smaller declared footprint. The runtime checks this requirement against the device's shared-memory limit before running the experiment.
+Those times cover the **whole group**. For one staged kernel, median upload took 0.427424 ms, dispatch 0.028576 ms and readback 0.428896 ms. I sum the three timestamp intervals within each iteration and take the median of those sums. Adding the three stage medians can give a different result.
 
-At `N=4,194,304`, one dispatch, `stride_1` measured **3.386688 ms**, `stride_4` **1.484448 ms**, `stride_32` **3.572768 ms**, and `padded_fix` **3.442848 ms**. That result does not establish that padding universally helps, or that stride four is intrinsically preferable. The experiment changes source addresses while the driver chooses the machine instructions; it does not observe bank-conflict counters or prove a particular bank mapping.
+For 64 uses, the staged path averaged about 0.0423 ms per kernel when I divided its median group time by 64. The GB/s figure credits each repetition with an input and output word. Repeated access can reuse cached data, so I wouldn't take that rate as a measurement of bus traffic.
 
-For shared tiles in production, I would keep the correctness oracle, query resource limits, compare several legal padding choices, and inspect the compiled access pattern. I would also separate broadcast, access width, and active-lane count into their own controls. The name of a suspected bottleneck should not become the explanation before it is measured.
+![GPU time per kernel across matched direct and staged groups, including a single use](/assets/blog/gpu-memory-experiments-2026-12-12/charts/heap_placement_reuse_amortization.png)
 
-![Shared-memory stride and padded-layout timings](/assets/blog/gpu-memory-experiments-2026-10-23/charts/bank_conflict_gpu_ms.png)
+### What stayed allocated
 
-[Experiment 29 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/29_shared_memory_bank_conflict_study.json).
+At 1,398,016 elements each buffer spans 5,592,064 bytes. The two direct buffers, two staging buffers and two device buffers stay allocated together. That's **33,552,384 bytes of live payload** against a 33,554,432-byte budget. Direct access uses two buffers during the run and staging uses four. The budget counts payload and the export records allocation size separately.
 
-The [summary CSV](/assets/blog/gpu-memory-experiments-2026-10-23/data/summary.csv) and [snapshot manifest](/assets/blog/gpu-memory-experiments-2026-10-23/data/manifest.json) accompany this evidence. The [project repository](https://github.com/semihguresci/gpu-memory-access-benchmark) gives broader context; the linked site data preserves the corrected working-tree snapshot rather than assuming the public default branch has the same changes.
+The host and staging buffers used memory type 3 on heap 1 with flags 6, host-visible and host-coherent. The device buffers used type 1 on heap 0 with flags 1, device-local. Other devices can combine host visibility and device locality. The selected properties tell me which allocations I got, while physical residency remains unmeasured.
 
-[Previous: reduction, scan, and compaction](/blog/gpu-memory-experiments-21-25-reduction-scan-and-compaction/) · [Next: subgroups, transpose, and radix sort](/blog/gpu-memory-experiments-30-34-subgroups-transpose-and-radix-sort/).
+### What the checks can prove
+
+I change every input word with an iteration counter, including during warmup, and give matched direct and staged runs the same sequence. Before each iteration the host destination gets the complement of the expected output. That makes a skipped kernel returning the preceding iteration's result detectable. Within one group all kernels write the same values. Checking the final output alone can't prove every identical repetition ran.
+
+CPU filling, validation and submission gaps sit outside the GPU sum. They are in the harness wall clock. At two kernels the wall-clock medians were **240.027 ms direct and 241.065 ms staged**, even though staging led on GPU time. I'd keep the GPU crossover as a reason to test reuse in a real workload and measure that workload's own CPU preparation and transfer schedule.
+
+[Experiment 28 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/28_device_local_vs_host_visible_heap_placement.json).
+
+## 29. One extra word of shared-memory spacing
+
+A workgroup publishes 256 input values at a chosen stride in shared memory. Each lane then runs sixteen accumulator updates, starting with its own lane and reading successive logical neighbors with wraparound. The CPU reproduces those updates and checks all 4,194,304 outputs.
+
+The shader declares `256 × 33` unsigned words, **33,792 bytes per workgroup**, at every stride. The active span in the row notes changes, but a smaller stride leaves the declaration intact. I check the device limit against the full declaration.
+
+| Stride in words | Median GPU ms |
+|---:|---:|
+| 1 | 1.486336 |
+| 2 | 1.486656 |
+| 4 | 1.486880 |
+| 8 | 1.487360 |
+| 16 | 1.493632 |
+| 32 | 1.911008 |
+| 33, padded | 1.486496 |
+
+Stride 32 took **28.6% longer** than stride one. Moving to 33 recovered almost the entire difference. That makes padding worth trying for a tile with this access pattern. The shader changes address spacing and we time the result. To attribute the difference to bank conflicts I would also inspect the generated instructions and hardware counters.
+
+![Shared-memory stride and padded-layout timings](/assets/blog/gpu-memory-experiments-2026-12-12/charts/bank_conflict_gpu_ms.png)
+
+[Experiment 29 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/29_shared_memory_bank_conflict_study.json).
+
+[Summary CSV](/assets/blog/gpu-memory-experiments-2026-12-12/data/summary.csv) · [Evidence manifest and hashes](/assets/blog/gpu-memory-experiments-2026-12-12/data/manifest.json) · [Project repository](https://github.com/semihguresci/gpu-memory-access-benchmark)
+
+[Next: subgroups, transpose, and radix sort](/blog/gpu-memory-experiments-30-34-subgroups-transpose-and-radix-sort/).

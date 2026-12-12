@@ -1,100 +1,114 @@
 ---
-title: "GPU memory experiments 35–39: occupancy and rendering data"
+title: "GPU memory experiments, part 8: occupancy and rendering data"
 date: 2026-10-23
-og_image: /assets/blog/gpu-memory-experiments-2026-10-23/charts/occupancy_modeling_gpu_ms.png
-og_image_alt: "Shared-memory footprint proxy timings"
+last_modified_at: 2026-12-12
+og_image: /assets/blog/gpu-memory-experiments-2026-12-12/charts/occupancy_modeling_gpu_ms.png
+og_image_alt: "Median GPU times for three shared-memory declarations with direct and staged buffers"
 tags: [gpu, memory, vulkan, experiments]
-excerpt: "What shared-memory declarations, node records, frame remapping, visibility counters, and tiled light assignment actually measure."
+excerpt: "How buffer placement changes a shared-memory comparison, why I keep all eight frame outputs, and what happens when the same light overlaps land on fewer tiles."
 ---
 
-These five experiments move toward problems I encounter in rendering: resource pressure, node storage, data reused across frames, visibility lists, and light-to-tile assignment. I find them useful because they expose interactions that a streaming copy cannot. Their names also need careful reading. A node checksum is a layout probe, and an occupancy proxy needs more evidence before it becomes an occupancy measurement.
+**Part 8 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: subgroups, transpose, and radix sort](/blog/gpu-memory-experiments-30-34-subgroups-transpose-and-radix-sort/) · [Next: queues, fusion, and reproducibility](/blog/gpu-memory-experiments-40-45-queues-fusion-and-reproducibility/)
 
-This snapshot uses revision `2026-10-23-integrity-fixes`, an NVIDIA GeForce RTX 2080 SUPER, driver 610.88, and Vulkan 1.4.341. Every experiment used a **32 MiB total scratch budget**, two warmups, and five timed iterations per case. Times below are GPU medians. All exported correctness checks passed; validation layers were disabled during collection. The CPU validation work is outside the GPU timestamp interval.
+If I increase a workgroup’s shared array from 1 KiB to 32 KiB, how much slower does the kernel get? On my RTX 2080 SUPER I can give two answers for the same shader pair and element count. One timing barely moves. The other goes up by two thirds. The first thing I check now is where I put the input and output buffers.
 
-## 35: declared shared memory is a hypothesis about occupancy
+That question carries through the rendering experiments. I want to know which node fields I actually read, which frame outputs survive for validation, and how much work changes when I move a set of lights.
 
-[Experiment 35 raw data](/assets/blog/gpu-memory-experiments-2026-10-23/data/35_occupancy_modeling.json)
+The **December evidence set** combines December 12 runs for 35, 38 and 39 with November 8 runs for 36 and 37. I used an NVIDIA GeForce RTX 2080 SUPER, driver 610.88 and Vulkan 1.4.341. The total scratch budget was **64 MiB for 35** and **32 MiB for 36–39**. Each case had two warmups and five timed samples. I report median GPU time including the output visibility dependency. CPU checks ran outside that interval and all 240 timed rows passed. Vulkan validation layers were off during collection.
 
-I keep the useful computation fixed: 256 invocations load one integer each into shared memory, synchronize, combine a local value with its rotated neighbor, and write one integer each. The three shaders declare shared arrays of **1 KiB, 8 KiB, and 32 KiB**. Only the first 256 entries participate in the transform. The CPU reference reproduces that transform and checks every output after each measured dispatch.
+## 35. The same shader on two memory heaps
 
-At **2,621,440 elements and one dispatch**:
+Each group of 256 invocations loads one integer per lane, synchronizes, combines each value with its next neighbor and writes one result per lane. All three shaders index only the first 256 shared words. The declared arrays occupy 1, 8 and 32 KiB in the source.
 
-| Shared-memory declaration | Median GPU ms |
+I ran the same shaders twice at each size. The direct path binds host-visible, coherent memory on heap 1. The staged path binds device-local memory on heap 0 and uses the two host buffers for transfers. The four live buffers share the scratch budget. I initialize each output to the complement of the expected result and check every element after each dispatch.
+
+| Elements | Shader buffers | 1 KiB, ms | 8 KiB, ms | 32 KiB, ms |
+|---:|---|---:|---:|---:|
+| 655,360 | Host-visible | 0.245984 | 0.246112 | 0.239808 |
+| 655,360 | Device-local | 0.015200 | 0.017760 | 0.026496 |
+| 2,621,440 | Host-visible | 0.940768 | 0.940864 | 0.934624 |
+| 2,621,440 | Device-local | 0.055168 | 0.055328 | 0.091968 |
+
+![GPU time per dispatch for the direct and staged buffer paths at both element counts](/assets/blog/gpu-memory-experiments-2026-12-12/charts/occupancy_modeling_gpu_ms.png)
+
+At the larger size, the 32 KiB declaration took **66.7% longer** than 1 KiB with device-local buffers. The direct timings differed by less than 1%. The GPU timestamp interval covers one dispatch and the dependency for the next reader, either the host or a transfer. It excludes uploads and readback copies, which can still change cache state going into the kernel.
+
+The host timer tells me something different about staging. For the larger 1 KiB case, including output initialization, transfers and waits brought the staged median to **3.9542 ms**, against **2.2138 ms** for direct access. Both timers stop before CPU validation. In a renderer I would first ask whether I can keep that data on the GPU between passes.
+
+This gives me a reason to inspect the compiled resource usage. How much of the unused array survived compilation? How many groups could run together? I need the compiler output and residency counters to answer those questions. The timings alone leave occupancy unresolved.
+
+[Experiment 35 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/35_occupancy_modeling.json)
+
+## 36. What a node checksum tells me
+
+I pack the same eight active words into two representations of a bounding volume hierarchy (BVH) node. The compact record stores them consecutively in 32 bytes. The padded record places them in alternate word slots across 64 bytes. One invocation reads the eight words and writes a checksum, which I compare with a CPU reference for that mapping.
+
+At **174,592 logical nodes per dispatch**, sequential access took **0.434848 ms** for compact records and **1.331456 ms** for padded records. The same 36 bytes of useful payload per invocation, including the checksum, gave a **3.06×** difference in median time. The larger stride and the spacing of the fields changed together.
+
+Hashing the compact source index gave a **0.520288 ms** median, with individual samples from **0.518496 to 0.945952 ms**. Hashing adds arithmetic and can revisit a node. Each invocation still calculates its own address independently. For a traversal test I would fix the tree and rays, then let each node determine the next address. That dependency is missing here.
+
+[Experiment 36 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/36_bvh_node_layout.json)
+
+## 37. Eight frames need eight outputs
+
+If I reuse one output array for eight frames and read it back at the end, I can only check the last frame. Here I reserve a separate output range for each frame and seed every entry with the complement of its expected result. The CPU checks all eight ranges after each timed sequence.
+
+With **931,840 elements per frame**, the source occupies 3,727,360 bytes and the outputs occupy 29,818,880 bytes. That leaves just **8,192 bytes** of the 32 MiB budget. Both buffers used host-visible, coherent memory. Each sample covers eight dispatches and the seven barriers between them.
+
+| Source mapping | Median GPU ms per eight frames |
 |---|---:|
-| 1 KiB | 2.219040 |
-| 8 KiB | 0.938624 |
-| 32 KiB | 0.927168 |
+| Shift by 17 elements per frame | 3.126784 |
+| Rotate within 32-element blocks | 2.723584 |
+| Hash the index and frame | 3.763904 |
 
-![Shared-memory footprint proxy timings](/assets/blog/gpu-memory-experiments-2026-10-23/charts/occupancy_modeling_gpu_ms.png)
+![Median GPU time for each complete eight-frame sequence](/assets/blog/gpu-memory-experiments-2026-12-12/charts/frame_to_frame_coherence_ms.png)
 
-The larger declarations were faster in this collection. I cannot turn that into “lower occupancy is better.” I first need to know what shared allocation survived compilation, how many workgroups were resident, and what limited execution. Source-level array size is only one input to that investigation. In particular, a compiler can see that much of the declared array is never indexed.
+The block rotation has the lowest median. The shift and rotation sample ranges overlap, so I would repeat the run before choosing between them. The hashed mapping also changes which addresses neighboring lanes read and how often two lanes pick the same source. I cannot isolate temporal reuse from those effects. A cleaner test would keep each frame’s spatial access pattern fixed and vary the ordering across frames.
 
-The practical result is a shortlist for inspection, not an occupancy curve. I would compare compiled resources and hardware counters before connecting the timing to residency. The common payload metric counts one four-byte load and one four-byte store per element, while the shared-memory declaration is recorded separately. Devices unable to support the largest workgroup resource requirement are rejected explicitly.
+[Experiment 37 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/37_frame_to_frame_coherence.json)
 
-## 36: a node-shaped record is still a flat access experiment
+## 38. How much do depth counts add to visibility?
 
-[Experiment 36 raw data](/assets/blog/gpu-memory-experiments-2026-10-23/data/36_bvh_node_layout.json)
+Each workgroup tests 256 positions and compacts its visible IDs locally. One invocation reserves a span in the global list with a single atomic add. The `clustered_culling` path also bins visible entities by depth in shared memory and issues 16 additional global counter updates per workgroup. Every entity still gets a visibility test.
 
-This kernel reads eight active integer words and folds them into an observable checksum for each logical node. Compact records use 32 bytes of storage. The padded representation occupies 64 bytes, with active words at spaced offsets. A third variant hashes the source-node index while retaining the compact representation.
+I reuse one ordered scene for both paths. The analysis checks the input digest, visible count and digest of the sorted visible IDs before comparing timings. On the CPU I sort the returned IDs to allow for atomic append order, check every ID and counter, and check that the unused tail stays untouched.
 
-At **174,592 logical nodes, one dispatch**, compact sequential reads measured **1.074976 ms**, compact hashed reads **1.427008 ms**, and padded sequential reads **2.651808 ms**. Every output checksum is compared against a CPU reference for its representation and address mapping.
+| Scene | Entities | Visible in both | Direct, ms | With 16 bins, ms |
+|---|---:|---:|---:|---:|
+| Wide | 262,144 | 150,734 | 0.342496 | 0.821472 |
+| Center | 262,144 | 262,144 | 0.348256 | 0.814304 |
+| Wide | 524,288 | 301,923 | 0.663488 | 1.788928 |
+| Center | 524,288 | 524,288 | 0.672096 | 1.577216 |
+| Wide | 698,880 | 402,678 | 0.875936 | 2.374624 |
+| Center | 698,880 | 698,880 | 0.880320 | 2.215904 |
 
-This tells me that layout and index generation matter for this flat workload. There is no parent-to-child dependency, traversal stack, ray-box test, or changing path length. Each invocation can calculate its source address independently. Hashed addressing can revisit nodes, so it also changes the unique footprint rather than providing a guaranteed permutation of all records.
+At the largest size the binned dispatch took **2.71×** the direct time for the wide scene and **2.52×** for the center scene. Every center-scene entity passed. In a renderer I would ask how much work the bins save later in the frame. This experiment ends as soon as the list and counts are available.
 
-The useful payload is eight four-byte reads plus a four-byte checksum: **36 bytes per logical node**. That does not make a padded record 36 bytes long, nor does it mean the bus moved exactly 36 bytes. I would use the experiment to choose representations for a real BVH follow-up, then hold topology and rays fixed and measure dependent traversal separately.
+[Experiment 38 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/38_frustum_vs_clustered_culling.json)
 
-## 37: every measured frame needs evidence
+## 39. Move the lights and keep the overlap count fixed
 
-[Experiment 37 raw data](/assets/blog/gpu-memory-experiments-2026-10-23/data/37_frame_to_frame_coherence.json)
+I expected concentrating lights on fewer tiles to hurt the atomic path. To test that, I kept each light’s radius and position within its tile, then moved its center by whole tiles. On a 16×16 grid the wider distribution uses the interior 10×10 tiles and the concentrated one uses the central 4×4. The margin keeps the grid edge from clipping the candidate rectangles. The `uniform_lights` label in the export refers to that interior region.
 
-The frame experiment performs eight read/transform/write dispatches. Coherent mode shifts source indices by 17 elements per frame. Block mode rotates lanes inside 32-element blocks. Random mode hashes the invocation and frame indices. Each mode runs the same integer transform and writes the same number of results.
+Each strategy returns 256 tile counts in one dispatch. The light-centric shader tests a candidate rectangle per light and atomically increments each overlapping tile. The serial scan gives each tile one invocation to scan every light. The parallel scan gives each tile a 256-lane workgroup and reduces its partial counts in shared memory. I check every tile on the CPU and sum its hits after timing, keeping global statistics atomics out of the shaders.
 
-The corrected version preserves **eight disjoint output ranges**. I build a CPU reference for every frame and compare all eight ranges after each timed sequence. Initializing outputs to the complement of their expected values makes a missed write detectable. Seven compute barriers deliberately order the frames, and their cost is included in sequence timing.
+| Lights | Center region | Light atomics, ms | Serial scan, ms | Parallel scan, ms |
+|---:|---|---:|---:|---:|
+| 262,144 | 10×10 | 26.536160 | 57.306848 | 0.590144 |
+| 262,144 | 4×4 | 20.124864 | 57.073536 | 0.583104 |
+| 524,288 | 10×10 | 53.418208 | 113.832768 | 1.346400 |
+| 524,288 | 4×4 | 42.866208 | 114.178752 | 1.368960 |
+| 698,880 | 10×10 | 69.950496 | 151.635936 | 1.785888 |
+| 698,880 | 4×4 | 55.813792 | 151.636992 | 1.788736 |
 
-At **931,840 elements per frame and eight dispatches**, coherent shifts measured **6.555424 ms**, block scrambling **6.573280 ms**, and frame-random mapping **7.244576 ms**.
+![Median GPU time for light atomics and serial and parallel tile scans in both scenes](/assets/blog/gpu-memory-experiments-2026-12-12/charts/tiled_light_assignment_ms.png)
 
-![Eight-frame sequence timings](/assets/blog/gpu-memory-experiments-2026-10-23/charts/frame_to_frame_coherence_ms.png)
+At 698,880 lights, both scenes had **6,359,254 overlaps**. The light-centric path tested **18,505,429** candidates in each scene. Its median dropped by **20.2%** when I concentrated the centers. Locality can change along with counter contention, so this result leaves the mechanism open.
 
-Preserving the oracle changes the memory budget. The source occupies **3,727,360 bytes** and the eight outputs occupy **29,818,880 bytes**: **33,546,240 bytes** of live buffer payload within the 33,554,432-byte budget. Allocation bytes, active spans, and the original total budget have separate note fields. This collection selected host-visible, host-coherent memory for these buffers; that information belongs alongside any performance interpretation.
+Both tile scans tested **178,913,280** light and tile pairs. The parallel scan was fastest at every size. Its modeled **1,603 GB/s** in the largest wide scene counts the 16-byte light record again for every tile. Actual DRAM traffic remains unmeasured. To choose a strategy for a renderer I would next vary the grid and build complete light lists. Here the last operation is a count.
 
-The payload numerator is `N * 8 frames * 8 bytes`, and throughput counts all eight frames. These are requested accesses. The modes also change spatial coalescing and source collisions, so the timing difference does not isolate temporal reuse. A more controlled follow-up would preserve the within-frame permutation and vary only what happens between frames.
+[Experiment 39 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/39_tiled_light_assignment.json)
 
-## 38: adding cluster counters is additional work
+The [summary table](/assets/blog/gpu-memory-experiments-2026-12-12/data/summary.csv) and [provenance manifest](/assets/blog/gpu-memory-experiments-2026-12-12/data/manifest.json) accompany the December evidence set. I use these five-sample medians to decide what to profile next on this device.
 
-[Experiment 38 raw data](/assets/blog/gpu-memory-experiments-2026-10-23/data/38_frustum_vs_clustered_culling.json)
-
-Both paths test generated positions against the same simple visibility predicate and append surviving entity IDs through a global counter. The mode called `clustered_culling` additionally increments a depth-cluster counter for each visible entity, using 16 clusters. It does not reject whole clusters before testing their members.
-
-For **698,880 entities and one dispatch**, the wide-scene case measured **1.722080 ms** for direct visibility append and **17.952160 ms** with cluster counts. For the center-clustered distribution, the medians were **2.593952 ms** and **16.694752 ms**.
-
-The oracle checks the visible count, the complete unordered set of emitted IDs, cluster counts where applicable, and untouched output tails. Sorting the readback IDs on the CPU lets me validate membership without pretending atomic append has stable ordering.
-
-I also keep the generated-input limitation visible. The wide-scene variants use different generated samples: the direct case retained **402,678 entities**, while the clustered case retained **403,064**. These are comparable distributions, not perfectly paired input streams. Combined with the extra atomic work, that limits any causal statement about the mode itself.
-
-I read the result as the cost of this append-plus-count proxy. A production clustered renderer might recover that cost through later rejection or more efficient shading, neither of which is present here. The byte model includes the requested counter operations and should not be interpreted as observed physical traffic.
-
-## 39: remove the observer before measuring contention
-
-[Experiment 39 raw data](/assets/blog/gpu-memory-experiments-2026-10-23/data/39_tiled_light_assignment.json)
-
-The three assignment strategies produce the same 16×16 tile-count grid. The light-centric path computes a candidate rectangle, performs exact circle/tile overlap tests, and atomically increments useful tile counters. Tile-serial assigns one invocation to each tile and scans the entire light list. Tile-parallel assigns one workgroup to each tile, distributes the scan across its lanes, and reduces partial counts through shared memory.
-
-I removed an observer that distorted the first strategy: every overlap previously incremented one global statistics word. The corrected shader has no statistics atomics. The host derives total overlaps from the measured tile counters after timing and validates every tile against the CPU overlap oracle. A mode echo provides a separate dispatch sanity check.
-
-For **698,880 uniformly distributed lights and one dispatch**:
-
-| Assignment strategy | Median GPU ms |
-|---|---:|
-| Light-centric atomic | 82.812992 |
-| Tile-serial | 153.363520 |
-| Tile-parallel shared | 3.086688 |
-
-![Light-to-tile counting strategy timings](/assets/blog/gpu-memory-experiments-2026-10-23/charts/tiled_light_assignment_ms.png)
-
-This is an algorithm comparison. The light-centric path examines a candidate subset; both tile-centric paths scan every light for every tile. Their arithmetic and requested reads differ substantially. The parallel result's approximately **927.41 modeled GB/s** comes from counting repeated light reads across tiles. It is not a measurement of external memory bandwidth. The model treats each useful tile atomic as a four-byte read plus a four-byte write and records that assumption explicitly.
-
-I would take the parallel tile scan seriously as an implementation candidate for this input size. I would also test different tile counts, light radii, memory placement, and downstream list construction before making a rendering recommendation. Here, counts are the final product; allocation of complete light lists is still future work.
-
-The [aggregate snapshot](/assets/blog/gpu-memory-experiments-2026-10-23/data/summary.csv) and [manifest](/assets/blog/gpu-memory-experiments-2026-10-23/data/manifest.json) record the evidence behind these comparisons. Five samples on one device establish a measured snapshot, not statistical significance or a portable performance ranking.
-
-[Series overview](/blog/gpu-memory-experiments-series/) · [Previous: subgroups, transpose, and radix sort](/blog/gpu-memory-experiments-30-34-subgroups-transpose-and-radix-sort/) · [Next: queues, fusion, and reproducibility](/blog/gpu-memory-experiments-40-45-queues-fusion-and-reproducibility/)
+[Next: queues, fusion, and reproducibility](/blog/gpu-memory-experiments-40-45-queues-fusion-and-reproducibility/)

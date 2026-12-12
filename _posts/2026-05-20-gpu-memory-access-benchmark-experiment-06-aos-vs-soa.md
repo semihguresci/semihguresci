@@ -1,15 +1,15 @@
 ---
 title: "AoS vs SoA: measuring GPU memory access"
 date: 2026-05-20
-last_modified_at: 2026-10-23
+last_modified_at: 2026-12-12
 tags: [gpu, memory, benchmark, vulkan]
 excerpt: "A measured comparison of AoS and SoA particle layouts, with an explanation of how field access affects GPU memory traffic."
 ---
 
+**December 2026 update.** The measurements below are from an earlier build. In [the revised layout study](/blog/gpu-memory-experiments-06-10-layout-padding-and-precision/) I matched eight field reads and four stores per particle and tightened the mass check. At 524,288 particles I measured 18.333056 ms for AoS and 1.336672 ms for SoA. The original million-particle run used a different workload and budget.
+
 Experiment 06 compares Array of Structs (AoS) and Struct of Arrays (SoA)
-layouts for a particle update. Both variants use the same logical data,
-fields, arithmetic, and correctness checks. The variable is how the fields
-are arranged in memory.
+layouts for a particle update. The two representations put the fields at different addresses. To compare them fairly I also need to count the fields each shader actually reads and writes.
 
 Repository: [semihguresci/gpu-memory-access-benchmark](https://github.com/semihguresci/gpu-memory-access-benchmark)
 
@@ -79,7 +79,7 @@ In SoA, the same access becomes `x[0]`, `x[1]`, `x[2]`, `x[3]`: the values are
 contiguous. The experiment plan identifies this field-wise access pattern as
 one that usually favors SoA.
 
-## Measured results
+## Measurements from the original build
 
 Experiment 06 tested two variants:
 
@@ -106,12 +106,7 @@ from the `soa` variant:
 | Median GB/s | `19.466` |
 | Median throughput | `405,533,422.443` |
 
-The report also notes about `2751.14%` separation between the fastest and
-slowest median GPU-time cases in this focus set.
-
-The repository README reports a `28.42x` GPU-time speedup and a `+2032%`
-effective-bandwidth gain for SoA over AoS in the measured 64 MiB,
-1,000,000 element case.
+I would use the [matched field counts and current data](/assets/blog/gpu-memory-experiments-2026-12-12/data/06_aos_vs_soa.json) for a new comparison. The original timing ratio alone cannot show whether the two kernels requested identical field traffic.
 
 ## Choosing a layout
 

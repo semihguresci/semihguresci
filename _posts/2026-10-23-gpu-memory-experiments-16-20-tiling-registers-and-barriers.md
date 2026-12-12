@@ -1,100 +1,125 @@
 ---
-title: "GPU memory experiments 16–20: tiling, live state, and barriers"
+title: "GPU memory experiments, part 4: tiling, live state, and barriers"
 date: 2026-10-23
-og_image: /assets/blog/gpu-memory-experiments-2026-10-23/charts/shared_memory_tiling_median_gpu_ms.png
+last_modified_at: 2026-12-12
+og_image: /assets/blog/gpu-memory-experiments-2026-12-12/charts/shared_memory_tiling_median_gpu_ms.png
 og_image_alt: "Direct and tiled stencil times by radius"
 tags: [gpu, memory, vulkan, experiments]
 excerpt: "Five Vulkan experiments connect shared-memory reuse, tile size, temporary-state scheduling, branch patterns, and synchronization to measured work."
 ---
 
-Once a kernel performs useful work, reducing its global loads is only one part of improving it. A tiled implementation needs cooperation. Cooperation needs synchronization. Holding more intermediate values can reduce dependencies while making the compiler's scheduling problem harder. I want these experiments to expose those tradeoffs without quietly changing the answer being computed.
+**Part 4 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: access patterns and reuse](/blog/gpu-memory-experiments-11-15-access-patterns-and-reuse/) · [Next: reduction, scan, and compaction](/blog/gpu-memory-experiments-21-25-reduction-scan-and-compaction/)
 
-This is part four of my [GPU memory experiment series](/blog/gpu-memory-experiments-series/). The measurements come from the corrected `2026-10-23-integrity-fixes` snapshot: an RTX 2080 SUPER, NVIDIA driver 610.88, Vulkan 1.4.341, two warmups, and five timed iterations per case. Each experiment here received a **32 MiB total scratch budget**. That budget is divided among resources; it is not the size of every buffer.
+The biggest saving I can show for the tiled stencil is on paper. At radius sixteen, each thread asks for 33 source words in the direct version. A workgroup of 256 can share just 288 words between them. Yet the two median GPU times are less than six microseconds apart. I wanted to know how much of that gap between the model and the timings survives when I change the workgroup itself.
 
-I recomputed the medians below from the exported rows. Every reported case passed its per-iteration correctness checks. Five samples on one GPU are exploratory evidence, especially where the ordering is surprising. They do not establish register counts, occupancy, cache misses, or a universal optimization rule.
+This part of the December evidence set uses the **8 November 2026** runs on a GeForce RTX 2080 SUPER, NVIDIA driver 610.88 and Vulkan 1.4.341. Each experiment had a **32 MiB total scratch budget**. I took the median of five timed samples per case after two warmups. Each sample covers one dispatch and the dependency that makes its results visible to the host. The CPU check is outside that interval.
 
-## 16: when shared-memory reuse has something to repay
+All 180 timed rows passed their output checks. Vulkan validation layers were off during collection. With five samples on one device, I pay particular attention to the spread whenever a few microseconds would change my choice.
 
-Experiment 16 computes a one-dimensional integer stencil. An output is the sum of its input neighborhood, with radius 1, 4, 8, or 16. The direct implementation loads the neighborhood from its source buffer. The tiled implementation cooperatively loads a workgroup-sized region plus its halo, executes one barrier, and reads that neighborhood from shared memory.
+## 16. How much does a smaller load count buy?
 
-At a given radius, both paths produce the same outputs with the same additions. The local size stays at 256. The CPU oracle recomputes every output, and the harness also checks the deterministic source values. Across radii, the amount of useful arithmetic changes, so I compare implementations **within each radius** rather than treating radius as a free increase in reuse.
+Each output is the sum of a one-dimensional neighborhood of unsigned integers. The direct shader reads that neighborhood from the source buffer. In the tiled shader a workgroup loads a central region and the extra values on either side, called the halo. One barrier lets every invocation use the shared copy.
 
-At `N=4,194,048` outputs and one dispatch:
+Both paths compute the same additions for a given radius. The CPU recomputes every output. I compare paths **within a radius** because widening the neighborhood also increases the useful work.
 
-| Radius | Direct median ms | Shared-tiled median ms |
+For 4,194,048 outputs at 256 invocations per workgroup I measured the following medians.
+
+| Radius | Direct GPU ms | Shared-tiled GPU ms |
 |---|---:|---:|
-| 1 | 1.507328 | 1.556416 |
-| 4 | 3.482976 | 1.576416 |
-| 8 | 1.842208 | 1.587840 |
-| 16 | 3.487360 | 3.475168 |
+| 1 | 1.508256 | 1.557408 |
+| 4 | 1.505920 | 1.557920 |
+| 8 | 1.506848 | 1.557088 |
+| 16 | 1.506592 | 1.500608 |
 
-The radius-four case gives me a reason to investigate staging; radius sixteen does not show a proportionally larger benefit in this collection. That matters because counting fewer source loads is not enough to predict elapsed time. Halo loads, shared reads, synchronization, compiler decisions, and the memory placement all participate.
+At the first three radii the direct path led by about 0.05 ms. At radius sixteen the tiled path had a small median lead, but its five samples ranged from **1.495488 to 2.359808 ms**. I would repeat that case before selecting it.
 
-The bandwidth numerator also differs: direct mode counts repeated requested neighborhood reads, while tiled mode counts its cooperative source loads. I use the times above for the matched-work comparison. A larger requested GB/s number does not establish more physical memory traffic.
+The bandwidth column is easy to misread here. The direct numerator counts repeated neighborhood reads and the tiled numerator counts cooperative source loads. A cache can serve more than one of those requests. Neither estimate tells me how many bytes reached DRAM.
 
-![Direct and tiled stencil times by radius](/assets/blog/gpu-memory-experiments-2026-10-23/charts/shared_memory_tiling_median_gpu_ms.png)
+![Direct and tiled stencil times by radius](/assets/blog/gpu-memory-experiments-2026-12-12/charts/shared_memory_tiling_median_gpu_ms.png)
 
-[Experiment 16 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/16_shared_memory_tiling.json).
+[Experiment 16 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/16_shared_memory_tiling.json).
 
-## 17: a tile-size sweep is also a workgroup-size sweep
+## 17. A tile-size sweep also changes the workgroup
 
-Experiment 17 fixes the stencil radius at sixteen and varies tile width across 8, 16, 32, and 64. Each width has a direct and shared-tiled implementation. The shared path loads the tile plus a 32-element halo; a width-eight tile therefore pays much more halo overhead per output than a width-sixty-four tile.
+I held the radius at sixteen and tried four workgroup widths. Each tile still needs 32 halo elements. At width eight that means loading 40 words for eight outputs. At width 64 it means 96 words for 64 outputs.
 
-The same full-output integer oracle checks every variant. The common problem size is bounded using the smallest tile's dispatch requirement, then rounded to a multiple that works for the entire sweep. This avoids selecting a legal size for the largest tile that over-dispatches a smaller one on devices with tighter limits.
+Each width gets its own direct control. A common problem size of 4,194,240 outputs fits the dispatch limit even at width eight, where it takes 524,280 workgroups. The same integer reference checks all eight paths.
 
-At `N=4,194,240`, one dispatch, the direct medians for widths 8/16/32/64 were **7.854208 / 4.422688 / 3.123520 / 1.501280 ms**. The corresponding tiled medians were **5.525536 / 1.951520 / 1.481760 / 3.436832 ms**.
+| Width | Direct GPU ms | Shared-tiled GPU ms |
+|---|---:|---:|
+| 8 | 3.122176 | 2.732928 |
+| 16 | 1.806656 | 2.007552 |
+| 32 | 1.505248 | 1.489568 |
+| 64 | 1.505024 | 1.501920 |
 
-The change at width sixty-four is a useful warning against choosing a tile solely from halo efficiency. Tile width changes local workgroup size here, so it also changes launch shape and scheduling. This experiment cannot attribute that reversal to shared memory alone. In a renderer I would retain several legal tile choices and profile the actual kernel before making one the default.
+The biggest saving from tiling at a matched width came at **eight**, where the halo is most expensive per output. Both versions still took longer there than either version at width 32. That distinction changes the tuning decision. I would try a larger workgroup on the simple direct shader before taking on a shared-memory implementation.
 
-[Experiment 17 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/17_tile_size_sweep.json).
+The lowest median belongs to the width-32 tile. One of its five samples took 2.309952 ms. The direct control at that width stayed between 1.500128 and 1.511936 ms. For a renderer with a tight frame budget I would collect a much longer run of those two candidates.
 
-## 18: fixed work with different live-state schedules
+[Experiment 17 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/17_tile_size_sweep.json).
 
-The corrected register-pressure proxy evaluates **32 independent integer chains per input**. Each chain is initialized once, updated for eight rounds, and folded into the result in the same order. Every variant therefore performs 256 state updates, reads one input word, and writes one output word.
+## 18. Keeping the work fixed while changing live state
 
-What changes is the schedule: batches keep 4, 8, 16, or 32 chain states live together. The CPU reference evaluates chains individually and supplies one common expected output to all four variants. Increasing the temporary count no longer multiplies the useful computation or changes the transform.
+I wanted a register-pressure experiment where doubling the number of temporaries preserves the answer and the amount of arithmetic. Every invocation evaluates **32 independent integer chains**. It initializes each chain once, updates it for eight rounds and folds it into the result in chain order. That gives 256 updates per element, one input word and one output word.
 
-At `N=4,194,304`, one dispatch:
+The four source schedules keep 4, 8, 16 or 32 chain states live together. A CPU implementation evaluates chains individually and supplies one expected output for all four schedules. This experiment and the next two each process 4,194,304 elements.
 
 | Live-state batch | Median GPU ms |
 |---|---:|
-| `temp_4` | 3.438048 |
-| `temp_8` | 1.553856 |
-| `temp_16` | 3.463104 |
-| `temp_32` | 1.503648 |
+| `temp_4` | 1.523680 |
+| `temp_8` | 1.532768 |
+| `temp_16` | 1.498240 |
+| `temp_32` | 1.793632 |
 
-This is clearly not a monotonic register-pressure curve. I describe it as sensitivity to a source-level schedule. The driver may scalarize arrays, reorder operations, change instruction overlap, or spill values. Batch width is an experimental control; actual register allocation is an unmeasured mechanism. Compiler resource reports and a profiler would be the next evidence I would collect before discussing occupancy.
+The widest batch took **19.7% longer** than the batch of sixteen. Their sample ranges were separate, which gives me a reason to compare the generated code. The ordering across all four batches gives me little reason to assume that every extra temporary hurts.
 
-![Fixed-work chain timings for four live-state batches](/assets/blog/gpu-memory-experiments-2026-10-23/charts/register_pressure_proxy_median_gpu_ms.png)
+The compiler can scalarize arrays, reorder updates or spill state. I would need resource reports and profiling to connect this timing difference to allocated registers or occupancy.
 
-[Experiment 18 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/18_register_pressure_proxy.json).
+![Fixed-work chain timings for four live-state batches](/assets/blog/gpu-memory-experiments-2026-12-12/charts/register_pressure_proxy_median_gpu_ms.png)
 
-## 19: predicate patterns need their own controls
+[Experiment 18 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/18_register_pressure_proxy.json).
 
-Experiment 19 selects between two six-round integer mixing paths. They have the same source-level operation structure but different salts. The predicate is uniformly true, uniformly false, alternating by index, or generated from a deterministic hash with approximately 25%, 50%, or 75% true outcomes.
+## 19. What did the branch actually cost?
 
-At `N=4,194,304`, one dispatch, `uniform_false` measured **1.496448 ms**, `uniform_true` **3.436256 ms**, `alternating` **3.431648 ms**, and `random_p50` **2.695520 ms**. A CPU implementation checks the predicate and exact transform for every output after each measured run.
+Two six-round integer mixing paths use the same operation structure and different salts. The predicate is always true, always false, alternating by index or drawn from a deterministic hash. The CPU evaluates the predicate and the exact transform for every output.
 
-I would not turn these numbers into a general statement that random branches are cheaper than alternating ones. Random modes additionally evaluate a hash, the two salts differ, and the generated machine code may use predication or otherwise transform the selection. The experiment records behavior of these programs. It does not directly count divergent branch instructions. A more isolated follow-up would hold predicate generation cost and true fraction fixed while changing only spatial coherence.
+| Predicate | Median GPU ms |
+|---|---:|
+| Always true | 1.498400 |
+| Always false | 1.499328 |
+| Alternating | 1.497696 |
+| Random, about 25% true | 1.499968 |
+| Random, about 50% true | 1.498912 |
+| Random, about 75% true | 1.498272 |
 
-[Experiment 19 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/19_branch_divergence.json).
+The six medians fit inside **2.272 microseconds**. Even the five always-true samples span 7.648 microseconds. I can't resolve a useful penalty for alternating lanes in this run.
 
-## 20: measure additional barriers around identical work
+That still leaves two questions open. The random paths spend instructions generating a hash, and the compiler may turn the branch into a selection. I would compare masks with the same true fraction and generation cost, then inspect the instructions before attributing any difference to divergent execution.
 
-Experiment 20 now publishes one immutable shared seed per workgroup. One mandatory barrier makes publication complete before consumers use it. Every invocation then performs the same eight arithmetic phases and seed reads, regardless of the selected interval. Flat and tiled loop forms produce exactly the same output, checked against one CPU reference on every timed iteration.
+[Experiment 19 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/19_branch_divergence.json).
 
-`b0` means no **additional** barriers. Intervals `b1`, `b2`, `b4`, and `b8` add 8, 4, 2, and 1 respectively. Including publication, the counts are 1, 9, 5, 3, and 2. The seed is never overwritten, removing the earlier possibility of a faster subgroup replacing it while another still consumes it. This follows the broader Vulkan requirement to make execution and memory dependencies explicit, described in the [synchronization specification](https://docs.vulkan.org/spec/latest/chapters/synchronization.html).
+## 20. Counting the barriers I added
 
-At `N=4,194,304`, one dispatch, `flat_loop_b0` measured **3.445088 ms**, `flat_loop_b1` **3.486752 ms**, and `flat_loop_b2` **1.498784 ms**. `tiled_regions_b0` measured **2.335552 ms**, while `tiled_regions_b1` measured **1.496416 ms**.
+Every workgroup publishes one immutable shared seed. The first barrier makes that seed available to all consumers. Every invocation then executes the same eight arithmetic phases and seed reads. A single CPU reference checks both loop forms at every interval.
 
-These reversals prevent me from extracting a universal “milliseconds per barrier.” Additional barriers interact with loop form and scheduling, and immutable seed reads may be hoisted. The useful result is a controlled workload with an explicit synchronization count, ready for repeated collections and compiler inspection.
+`b0` keeps the publication barrier. The other suffixes give the number of phases between additional barriers. For example, `b2` adds four barriers for a total of five. Keeping the seed immutable also prevents a faster subgroup from overwriting data that another subgroup still needs.
 
-![Flat and tiled loop timings with additional barrier intervals](/assets/blog/gpu-memory-experiments-2026-10-23/charts/barrier_synchronization_cost_median_gpu_ms.png)
+| Interval | Total barriers per workgroup | Flat loop GPU ms | Tiled regions GPU ms |
+|---|---:|---:|---:|
+| `b0` | 1 | 1.502624 | 1.499168 |
+| `b1` | 9 | 1.500096 | 1.498976 |
+| `b2` | 5 | 1.500320 | 1.500544 |
+| `b4` | 3 | 1.498080 | 1.501440 |
+| `b8` | 2 | 1.499360 | 1.498752 |
 
-[Experiment 20 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/20_barrier_synchronization_cost.json).
+Adding eight barriers changed the flat-loop median by about −2.5 microseconds. Even the direction gives me pause. All ten medians fall within 0.004544 ms of one another, and a compiler can hoist immutable seed reads. These redundant barriers tell me little about a kernel that exchanges new data at every phase.
 
-## Evidence and the next step
+![Flat and tiled loop timings with additional barrier intervals](/assets/blog/gpu-memory-experiments-2026-12-12/charts/barrier_synchronization_cost_median_gpu_ms.png)
 
-The [summary CSV](/assets/blog/gpu-memory-experiments-2026-10-23/data/summary.csv) and [snapshot manifest](/assets/blog/gpu-memory-experiments-2026-10-23/data/manifest.json) accompany the downloadable rows. The [project repository](https://github.com/semihguresci/gpu-memory-access-benchmark) provides general context; the evidence in this article is the site's corrected snapshot, not a claim that the public default branch contains the same uncommitted work.
+[Experiment 20 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/20_barrier_synchronization_cost.json).
 
-[Previous: access patterns and reuse](/blog/gpu-memory-experiments-11-15-access-patterns-and-reuse/) · [Next: reduction, scan, and compaction](/blog/gpu-memory-experiments-21-25-reduction-scan-and-compaction/).
+The direct stencil controls were the most useful part of this exercise for me. They showed how much a change in workgroup width could buy before I added any cooperation. In the next group, cooperation becomes part of the algorithm itself.
+
+[Summary CSV](/assets/blog/gpu-memory-experiments-2026-12-12/data/summary.csv) · [Evidence manifest and hashes](/assets/blog/gpu-memory-experiments-2026-12-12/data/manifest.json) · [Project repository](https://github.com/semihguresci/gpu-memory-access-benchmark)
+
+[Next: reduction, scan, and compaction](/blog/gpu-memory-experiments-21-25-reduction-scan-and-compaction/).

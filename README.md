@@ -18,9 +18,9 @@ A C++23 and Vulkan 1.4 renderer with forward and deferred rasterization, progres
 
 ### [GPU memory experiments](https://github.com/semihguresci/gpu-memory-access-benchmark)
 
-45 Vulkan compute experiments on memory layout, coalescing, cache locality, bandwidth, and synchronization.
+48 Vulkan compute experiments on memory layout, coalescing, cache locality, bandwidth, and synchronization.
 
-[Nine-part experiment series](https://semihguresci.com/blog/gpu-memory-experiments-series/)
+[Ten-part experiment series](https://semihguresci.com/blog/gpu-memory-experiments-series/)
 
 ### [Vulkan Profiling Benchmark](https://github.com/semihguresci/vk-profiling-benchmark)
 

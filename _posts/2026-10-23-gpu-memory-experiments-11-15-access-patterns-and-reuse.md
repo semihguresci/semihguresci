@@ -1,104 +1,132 @@
 ---
 title: "GPU memory experiments, part 3: addresses matter as much as bytes"
 date: 2026-10-23
-og_image: /assets/blog/gpu-memory-experiments-2026-10-23/charts/coalesced_vs_strided_median_gpu_ms.png
-og_image_alt: "GPU timing for the complete stride sweep"
+last_modified_at: 2026-12-12
+og_image: /assets/blog/gpu-memory-experiments-2026-12-12/charts/coalesced_vs_strided_median_gpu_ms.png
+og_image_alt: "Median GPU time as source stride increases with contiguous output"
 tags: [gpu, memory, vulkan, experiments]
-excerpt: "Experiments 11–15 explore stride, gather, atomic scatter, scheduled reuse, and bandwidth curves while keeping their different address and validation contracts visible."
+excerpt: "Experiments 11–15 follow the addresses behind a bandwidth figure, from a source-only stride sweep to shuffled reads, atomic collisions, reuse and streaming copies."
 ---
 
-**Part 3 of 9.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: layouts and precision](/blog/gpu-memory-experiments-06-10-layout-padding-and-precision/) · [Next: tiling, registers, and barriers](/blog/gpu-memory-experiments-16-20-tiling-registers-and-barriers/)
+**Part 3 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: layouts and precision](/blog/gpu-memory-experiments-06-10-layout-padding-and-precision/) · [Next: tiling, registers, and barriers](/blog/gpu-memory-experiments-16-20-tiling-registers-and-barriers/)
 
-Two shaders can request the same number of useful bytes and ask the memory system very different questions. One reads neighboring addresses, another follows an index stream, and another makes neighboring invocations update the same counter. Counting bytes gives me a bandwidth numerator. Describing addresses tells me what the experiment is actually testing.
+My first stride sweep had a problem. When I moved the reads farther apart I moved the writes farther apart too. If the question is what happens when neighboring invocations read widely separated values, I can give the experiment a much simpler destination. Every invocation writes its answer to the next slot.
 
-For experiments 11–15, I use the corrected October 23 snapshots: revision `2026-10-23-integrity-fixes`, RTX 2080 SUPER, driver 610.88, Vulkan 1.4.341, two warmups and five timed samples per case, with a 32 MiB total scratch budget. Every quoted comparison below uses **one dispatch**. Medians are recomputed within each exact variant, problem-size, and dispatch-count group.
+That change is the starting point for this part. I then replace the stride with a table of indices, turn the reads into atomic updates, and try bringing the same source value back at different points in an index stream.
 
-The results contain a few awkward orderings. I keep them because they are useful reminders that a plausible memory story is not the same thing as evidence for its mechanism.
+The December evidence set uses the **12 December 2026** run for 11 and the **8 November 2026** runs for 12–15. All ran on a GeForce RTX 2080 SUPER, NVIDIA driver 610.88 and Vulkan 1.4.341, with a **32 MiB total scratch budget**. I took the median of five timed samples after two warmups for each case. All 170 timed rows passed their output checks with Vulkan validation layers off.
 
-## 11: Stride changes more than adjacency
+Each sample covers one dispatch. In 11–14 the GPU timing includes the dependency that makes the output visible to the host. Experiment 15 uses device-local buffers with a dependency for readback. The transfers and CPU checks are outside the quoted GPU times.
 
-Experiment 11 reads a 32-bit value, adds one, and writes it back to the corresponding destination location. It varies the address stride while holding useful work at **65,536 logical elements**:
+## 11. Move the reads and keep the writes together
 
-```cpp
-physical_index = logical_index * stride;
-destination[physical_index] = source[physical_index] + 1;
+Here is the whole mapping for **65,536 logical elements**, with stride measured in 32-bit words.
+
+```glsl
+destination[i] = source[i * stride] + 1u;
 ```
 
-The host checks the output pattern, including the sentinel values in untouched locations. Each logical update contributes eight useful bytes to GB/s, regardless of the gaps between addresses.
+I put the same logical input at each selected address for every stride. Each dispatch reads one word and writes one word per output, or **524,288 useful bytes** in total. I check every contiguous output and verify the source values and the padding between them.
 
-Stride 1 took **0.029568 ms**, or **17.732 useful GB/s**. Stride 64 took **1.158080 ms**, or **0.453 GB/s**. But the middle of the curve is not monotonic: stride 2 took **3.067360 ms**, whereas stride 16 took **0.631392 ms**. I would not draw a cache-capacity boundary through those points without repeated independent collections and a stronger control.
+| Source stride | Source buffer span | Median GPU ms | Useful GB/s |
+|---:|---:|---:|---:|
+| 1 | 256 KiB | 0.037376 | 14.027 |
+| 2 | 512 KiB | 0.054528 | 9.615 |
+| 4 | 1 MiB | 0.093344 | 5.617 |
+| 8 | 2 MiB | 0.171168 | 3.063 |
+| 16 | 4 MiB | 0.257152 | 2.039 |
+| 32 | 8 MiB | 0.337408 | 1.554 |
+| 64 | 16 MiB | 0.339648 | 1.544 |
 
-There is also a deliberate confound to keep visible. Each buffer's physical span grows from **262,144 bytes** at stride 1 to **16,777,216 bytes** at stride 64. Both read and write addresses change. The experiment therefore combines access spacing, working-set span, and any associated transaction or residency effects. It establishes a substantial implementation difference, not an isolated transaction-size measurement.
+I reserve half the scratch budget for each buffer and choose a count that fits the widest source spacing. The destination stays at **256 KiB** throughout. That also explains why so much of the budget is unused at the smaller strides.
 
-![GPU timing for the complete stride sweep](/assets/blog/gpu-memory-experiments-2026-10-23/charts/coalesced_vs_strided_median_gpu_ms.png)
+The median increases at every step. At stride 64 it is **9.09 times** the contiguous median. The last doubling adds just **0.002240 ms**. I would hesitate to put a cache-line size on that bend. The source span grows along with the spacing, and I have no transaction counts or cache counters here. The earlier sweep with strided writes answers a different question, so I keep its timings separate.
 
-[Download experiment 11 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/11_coalesced_vs_strided.json).
+![Median GPU time by source stride with a fixed contiguous destination](/assets/blog/gpu-memory-experiments-2026-12-12/charts/coalesced_vs_strided_median_gpu_ms.png)
 
-## 12: Gather needs an index-stream budget
+[Download experiment 11 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/11_coalesced_vs_strided.json).
 
-Experiment 12 moves the irregularity into a separate index buffer. Every invocation loads an index, reads its selected source value, and writes a contiguous output containing that value plus one. The CPU checks every index and output against the generated reference.
+## 12. How much order does a gather need?
 
-The four current patterns are permutations: identity; shuffled blocks with 32 consecutive addresses inside each block; shuffled 256-element clusters with randomized addresses inside them; and a fully random permutation. They visit the same source elements once, while changing the relationship between invocation order and address order.
+Now each invocation loads an index, reads the source at that index and writes the value plus one to a contiguous destination. Even the identity case pays for the index load. I count **12 useful bytes per output** and check the index, source and destination against a CPU reference.
 
-At **2,796,202 logical elements**, the medians were:
+All four index streams visit each of the **2,796,202 source elements** once. In the block case I shuffle blocks and preserve order within each block of 32. In the cluster case I shuffle the clusters and also shuffle the indices inside each group of 256.
 
 | Gather pattern | Median GPU ms | Useful GB/s |
 |---|---:|---:|
-| Identity | 3.893408 | 8.618 |
-| Block coherent, 32 | 2.385664 | 14.065 |
-| Clustered random, 256 | 2.045152 | 16.407 |
-| Random permutation | 10.189376 | 3.293 |
+| Identity | 1.731040 | 19.384 |
+| Shuffled blocks of 32 | 1.740128 | 19.283 |
+| Shuffled clusters of 256 | 1.749216 | 19.183 |
+| Random permutation | 10.147232 | 3.307 |
 
-The fully random case was slowest, but identity was not fastest. That prevents a tidy conclusion that increasing randomness always increases runtime. Block ordering and within-block coherence change together, and this collection does not include cache counters or randomized repeated run ordering.
+The first three medians fit within **0.018176 ms**. The unrestricted permutation takes **5.86 times** as long as identity. If I were trying to speed up an irregular gather, I would first see whether I could keep requests in small neighborhoods. Sorting every request into perfect order might buy very little beyond that. I would still have to time the reordering itself, since the CPU prepared these indices before the dispatch.
 
-The bandwidth numerator is **12 bytes per element**: index, source value, and destination value. The requested scratch budget is **33,554,432 bytes**; the three actual buffer payloads total **33,554,424 bytes**. I keep those quantities separate. Reporting one buffer's budget as the total would make the experiment harder to reproduce and the working set harder to interpret.
+The index buffer also matters for capacity. The three buffers together hold 33,554,424 bytes of data, just eight bytes short of the requested 33,554,432 bytes.
 
-![Gather timing with identical logical element counts](/assets/blog/gpu-memory-experiments-2026-10-23/charts/gather_access_pattern_median_gpu_ms.png)
+![Gather timing for four permutations of the same source elements](/assets/blog/gpu-memory-experiments-2026-12-12/charts/gather_access_pattern_median_gpu_ms.png)
 
-[Download experiment 12 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/12_gather_access_pattern.json).
+[Download experiment 12 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/12_gather_access_pattern.json).
 
-## 13: Scatter has a contention topology
+## 13. Where do the atomic updates meet?
 
-Experiment 13 performs one destination-counter atomic increment per invocation. A target-index stream selects either a unique permutation, a random distribution with four updates per active target, or locally concentrated updates into 32-target windows. The host builds the complete expected histogram and checks the full counter buffer after each measured run.
+For scatter I give each invocation one target index and one atomic increment. The GPU executes **4,194,304 updates** in each case. I build the expected histogram on the CPU and check the whole counter buffer, including the zeros.
 
-At **4,194,304 logical updates**, unique permutation took **43.885312 ms**. Random collisions took **44.716704 ms**, and the clustered-window case took **79.077536 ms**. These are three address distributions for the same atomic operation count, not an atomic-versus-plain-store comparison.
+| Target distribution | Active counters | Updates per active counter | Median GPU ms |
+|---|---:|---:|---:|
+| Unique permutation | 4,194,304 | 1 | 23.374880 |
+| Random collisions | 1,048,576 | 4 | 23.493760 |
+| Clustered windows | 524,288 | 8 | 53.086816 |
 
-The clustered case is especially easy to describe incorrectly. It does not send the entire dispatch to one global group of 32 counters. Adjacent invocations concentrate on small windows, while the full run touches many targets. That local organization is part of the independent variable.
+For the first two distributions the sample ranges overlap. The third concentrates each group of 256 consecutive invocations on a window of 32 counters, with a shuffled order inside the group. Across the dispatch, **524,288 distinct counters** receive updates. The number 32 describes a local window.
 
-The exported 12-byte-per-update model counts a target-index read and an estimated read-modify-write payload. It is not a measurement of memory-bus traffic. Nor does a unique destination eliminate the cost of using an atomic instruction. My practical takeaway is to describe where collisions occur, not merely how many destination elements exist.
+The clustered case changes both the number of updates per active counter and how close those updates are in invocation order. To separate the two effects I would add a globally shuffled case with eight updates per counter. Even the unique permutation uses an atomic instruction. The reported model of 12 bytes per increment allows four for the index and eight for a read-modify-write. Actual bus traffic remains unknown.
 
-[Download experiment 13 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/13_scatter_access_pattern.json).
+[Download experiment 13 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/13_scatter_access_pattern.json).
 
-## 14: Logical reuse distance is not elapsed time
+## 14. Put a second read in the index stream
 
-Experiment 14 constructs an indexed read stream in which each source value is used twice. The source contains **1,677,721 unique elements**, producing **3,355,442 logical reads and outputs**. The kernel and complete integer output oracle stay constant; the index stream controls the separation between matching references.
+I split a source of **1,677,721 elements** into blocks and list the indices of each block twice before moving on. For a block of three that gives `0, 1, 2, 0, 1, 2, 3, 4, 5, 3, 4, 5`. Each source value appears twice, giving **3,355,442 reads and outputs**. A short final block repeats at its own length.
 
-The distance-1 case took **3.536832 ms**. Distance 32 took **1.883552 ms**, distance 256 **3.516576 ms**, distance 4,096 **3.520960 ms**, and full-span separation **4.671776 ms**. The distance-32 useful-payload rate was **21.377 GB/s**, versus **8.619 GB/s** for full-span separation.
+The kernel still reads an index and a source value, adds one and writes a contiguous output. I check the full integer result. The distance in the table counts positions in the logical index stream.
 
-That looks suggestive, but a GPU does not promise that invocation `i` executes immediately before `i + 1`. The distance is a property of the logical index sequence, not a stopwatch between two physical memory requests. Address coalescing and scheduling can therefore affect the result alongside temporal reuse.
+| Nominal separation in reads | Median GPU ms | Useful GB/s |
+|---|---:|---:|
+| 1 | 1.570720 | 25.635 |
+| 32 | 1.575328 | 25.560 |
+| 256 | 1.574944 | 25.566 |
+| 4,096 | 1.573152 | 25.595 |
+| Full span, 1,677,721 | 2.080288 | 19.356 |
 
-I treat this as a controlled schedule-of-references experiment. To identify a cache mechanism more directly, I would add dependent chains, a fixed-footprint permutation control, controlled priming or eviction, and hardware counter evidence. A timing knee alone cannot supply those missing observations.
+The first four medians span less than five microseconds. The full-span median is about **32% higher** than the distance-one median. There is also a 2.082400 ms sample in the 4,096 group, close to the full-span median. With five samples I would keep that variation visible.
 
-![Read-reuse timing by logical reference separation](/assets/blog/gpu-memory-experiments-2026-10-23/charts/read_reuse_cache_locality_median_gpu_ms.png)
+Two adjacent entries can be read by invocations executing together. Entries farther apart can be scheduled in an order I cannot see from their logical IDs. That makes this a useful test of reference order, with too little evidence to infer a cache capacity or the elapsed time between a pair of loads.
 
-[Download experiment 14 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/14_read_reuse_cache_locality.json).
+![GPU time by logical separation between repeated references](/assets/blog/gpu-memory-experiments-2026-12-12/charts/read_reuse_cache_locality_median_gpu_ms.png)
 
-## 15: A plateau is a hypothesis to test
+[Download experiment 14 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/14_read_reuse_cache_locality.json).
 
-Experiment 15 returns to device-local read-only, write-only, and copy kernels, then sweeps buffer sizes. The purpose is to see how effective throughput changes as the work grows, rather than selecting one attractive point and calling it the GPU's bandwidth.
+## 15. Has the bandwidth curve levelled off?
 
-At the largest common size, **2,796,202 elements**, read-only took **0.031040 ms**, write-only **0.026272 ms**, and copy **0.051872 ms**. Their useful-payload rates were **360.335**, **425.731**, and **431.246 GB/s**. As in the baseline experiment, copying counts eight bytes per element while reading or writing counts four.
+I returned to the device-local read, write and copy controls from [part 1](/blog/gpu-memory-experiments-01-05-dispatch-and-measurement/). Here are all five buffer sizes. A read or write counts four useful bytes per element and a copy counts eight.
 
-The largest individual buffer is **11,184,808 bytes**, approximately 10.67 MiB. The total 32 MiB budget also pays for other live resources. That is an important limit on any claim about a sustained large-memory plateau. I have not swept arbitrary residency states or demonstrated that the measured bytes came from external DRAM.
+| Size per buffer | Read GB/s | Write GB/s | Copy GB/s |
+|---:|---:|---:|---:|
+| 1 MiB | 207.392 | 230.761 | 378.821 |
+| 2 MiB | 295.207 | 339.565 | 359.101 |
+| 4 MiB | 331.828 | 302.009 | 378.821 |
+| 8 MiB | 305.529 | 387.214 | 382.134 |
+| 10.67 MiB | 271.160 | 346.065 | 396.737 |
 
-Writes and copies validate complete deterministic outputs; the read-only path exposes four validation probes. Upload, readback, and CPU validation are separate from the quoted dispatch timing. An application with frequent transfers can therefore have a very different end-to-end cost.
+The last row uses **2,796,202 elements**, or 11,184,808 bytes per buffer. The median GPU times were **0.041248 ms** for read, **0.032320 ms** for write and **0.056384 ms** for copy. Writes and copies have complete output checks. The volatile read kernel returns four probes for validation.
 
-[Download experiment 15 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/15_bandwidth_saturation_sweep.json).
+The highest read rate appears at four MiB and the highest write rate at eight. Copy reaches its highest rate at the last point. I would want to extend the sweep well beyond that point and control residency before calling any of these rates a sustained DRAM limit.
 
-## The address description travels with the result
+[Download experiment 15 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/15_bandwidth_saturation_sweep.json).
 
-I find these experiments most useful when their awkward details survive into the discussion: physical span for stride, index traffic for gather, destination topology for scatter, logical scheduling for reuse, and residency uncertainty for bandwidth. Those details determine which optimization is worth trying next.
+## The next question
 
-The [summary CSV](/assets/blog/gpu-memory-experiments-2026-10-23/data/summary.csv) and [snapshot manifest](/assets/blog/gpu-memory-experiments-2026-10-23/data/manifest.json) accompany the raw downloads. The [public source repository](https://github.com/semihguresci/gpu-memory-access-benchmark) provides implementation context; the corrected collection came from an uncommitted working tree, so the onsite snapshots are the evidence for these numbers.
+Of these results, the gather is the one I would take back to application code first. Keeping requests within a small neighborhood looks promising even when the order inside it is irregular. The next step is to measure what it costs to build and share that neighborhood.
 
-[Part 4 examines tiling, live temporary state, divergence, and barriers](/blog/gpu-memory-experiments-16-20-tiling-registers-and-barriers/), where synchronization and useful work need the same attention as addresses.
+The [summary CSV](/assets/blog/gpu-memory-experiments-2026-12-12/data/summary.csv) and [evidence manifest with hashes and provenance](/assets/blog/gpu-memory-experiments-2026-12-12/data/manifest.json) accompany the raw downloads. The November runs include local source changes, so I use those exact exports for the numbers. The [benchmark repository](https://github.com/semihguresci/gpu-memory-access-benchmark) provides implementation context.
+
+[Part 4 examines tiling, live temporary state, divergence and barriers](/blog/gpu-memory-experiments-16-20-tiling-registers-and-barriers/).

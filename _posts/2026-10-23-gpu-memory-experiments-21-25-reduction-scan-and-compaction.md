@@ -1,101 +1,123 @@
 ---
-title: "GPU memory experiments 21–25: reduction, scan, and compaction"
+title: "GPU memory experiments, part 5: reduction, scan, and compaction"
 date: 2026-10-23
-og_image: /assets/blog/gpu-memory-experiments-2026-10-23/charts/parallel_reduction_median_gpu_ms.png
+last_modified_at: 2026-12-12
+og_image: /assets/blog/gpu-memory-experiments-2026-12-12/charts/parallel_reduction_median_gpu_ms.png
 og_image_alt: "Global-atomic and shared-tree reduction timings"
 tags: [gpu, memory, vulkan, experiments]
 excerpt: "Reduction, prefix sums, histograms, compaction, and spatial binning show why ordering contracts and auxiliary traffic belong beside GPU timings."
 ---
 
-Parallel primitives turn memory access into something a renderer can use: totals, offsets, histograms, compact streams, and lists. They also make benchmark accounting more demanding. An implementation that writes a correct count may still produce the wrong order. A bandwidth formula can accidentally charge reads the shader never executes. Sorting inputs before a dispatch can improve its timing while moving substantial work outside the measurement.
+**Part 5 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: tiling, live state, and barriers](/blog/gpu-memory-experiments-16-20-tiling-registers-and-barriers/) · [Next: alignment, heaps, and shared memory](/blog/gpu-memory-experiments-26-29-alignment-heaps-and-shared-memory/)
 
-This fifth part of my [GPU memory experiment series](/blog/gpu-memory-experiments-series/) follows those details through experiments 21–25. I use the `2026-10-23-integrity-fixes` snapshot on an RTX 2080 SUPER, driver 610.88, Vulkan 1.4.341. Every case has two warmups and five timed samples, with a **32 MiB total scratch budget** per experiment. All exported timed rows passed their correctness checks.
+If a visibility pass hands me the right number of objects in the wrong order, can I use the result? For a counter, yes. For a draw list that depends on a previous sort, I may have lost the very property I needed. That question shaped how I read these five Vulkan experiments.
 
-The medians below come directly from the raw rows. This is one exploratory collection on one GPU, not statistical proof of an architectural cause. In particular, fewer atomic operations or fewer dispatches do not automatically imply a shorter measured time.
+I recomputed the medians from the December evidence set. Experiments 21 and 22 ran on **8 November 2026** and 23–25 on **12 December 2026**. Both collections used a GeForce RTX 2080 SUPER, NVIDIA driver 610.88, Vulkan 1.4.341 and a **32 MiB total scratch budget** per experiment.
 
-## 21: reduction changes where communication happens
+Each case had two warmups and five timed samples. All 190 timed rows passed their output checks with Vulkan validation layers off. The tables give GPU milliseconds per complete operation. Experiment 21 times the reduction and its reset separately from the copies. Experiments 22–25 include the dependency that makes the output visible to the host. I compare implementations within each study.
 
-Experiment 21 sums the same deterministic integer stream in two ways. `global_atomic` adds each input to one global output word. `shared_tree` first accumulates lane-local contributions, reduces a 256-entry shared array through eight tree levels, and emits one global atomic per workgroup.
+## 21. When does a reduction tree pay for itself?
 
-Both return the same uint32 sum. The harness rebuilds the CPU sum, resets the GPU output inside the timed reduction command sequence, reads the result back, and validates it for each measured iteration. Upload and readback have separate stage timings; the headline GPU value is the reduction stage, including its output reset.
+The simplest shader adds each input to one global word. In the other shader, 256 invocations accumulate local contributions, fill a shared array and combine pairs through eight levels of a tree. Only one invocation per workgroup issues the final global atomic add.
 
-At the largest common `N=4,194,303`, one compute dispatch, the median was **0.079200 ms** for `global_atomic` and **0.146432 ms** for `shared_tree`. Their exported logical-payload bandwidths were **211.833535** and **114.573427 GB/s** respectively.
+Both paths return the same unsigned 32-bit sum. The timed commands clear the output and run one compute dispatch. A separate readback lets the harness check each result against the CPU sum.
 
-That result is a reason to measure the complete implementation, not a reason to conclude that shared reduction is generally slower. The shared tree adds barriers and shared-memory work. Conversely, the reported GB/s numerator counts the logical input/output payload rather than the two strategies' different atomic communication. It cannot tell me how much physical DRAM traffic either implementation generated.
+| Inputs | Global atomic GPU ms | Shared tree GPU ms |
+|---:|---:|---:|
+| 262,143 | 0.009376 | 0.011744 |
+| 524,287 | 0.014624 | 0.020032 |
+| 1,048,575 | 0.026048 | 0.036000 |
+| 2,097,151 | 0.049184 | 0.069344 |
+| 3,145,727 | 0.111744 | 0.108608 |
+| 4,194,303 | 0.146848 | 0.142336 |
 
-For an application, I would compare this single-dispatch design against a scalable multi-pass reduction and vary the number of elements accumulated by each invocation. The current result describes this dispatch shape and its final global accumulation.
+The direct atomic path led through 2,097,151 inputs. The tree led at the two largest sizes. At the final point it reduced the number of global adds in the source from **4,194,303 to 16,384**, yet the difference in median time was just 4.512 microseconds. The tree also has shared reads, writes and barriers to pay for.
 
-![Global-atomic and shared-tree reduction timings](/assets/blog/gpu-memory-experiments-2026-10-23/charts/parallel_reduction_median_gpu_ms.png)
+Both versions use the same logical payload for GB/s, one word per input plus one final output word. That leaves their different communication costs out of the numerator. The jump in the direct time between the fourth and fifth points makes me want a denser sweep there before choosing a cutoff.
 
-[Experiment 21 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/21_parallel_reduction.json).
+![Global-atomic and shared-tree reduction timings](/assets/blog/gpu-memory-experiments-2026-12-12/charts/parallel_reduction_median_gpu_ms.png)
 
-## 22: a full scan must carry block totals forward
+[Experiment 21 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/21_parallel_reduction.json).
 
-Experiment 22 produces a full-array inclusive scan. The pipeline scans blocks, scans their totals, and adds the preceding blocks' totals back into the per-element results. Ping-pong shared arrays keep each scan step from reading partially updated values. Explicit compute dependencies separate the three dispatches.
+## 22. Carrying a prefix across workgroups
 
-The varied parameter is items per thread: 1, 2, 4, or 8, with 256 invocations per workgroup. Block sizes therefore grow from 256 to 2,048 elements. The CPU oracle computes the entire inclusive result using uint32 wrapping arithmetic and checks every output after each run.
+For an inclusive scan, the first output of block two needs the entire sum of block one. The first dispatch scans each block and writes a total. A second scans those totals and a third adds the preceding blocks' contributions to the local results. Separate shared arrays keep a scan step from reading its own partial updates.
 
-At `N=786,432`, **three dispatches per logical scan**, medians were **1.261536 / 1.307456 / 1.254752 / 1.277248 ms** for items-per-thread 1/2/4/8. The four-item case exported **626,762,898.166 input elements/s**.
+Each row below represents **one complete scan of 786,432 elements**. The workgroup has 256 invocations. The CPU checks every prefix with wrapping unsigned 32-bit arithmetic.
 
-The important accounting choice is to divide one logical input length by the full pipeline time. Multiplying `N` by three because three dispatches ran would invent three scans. The differences between these medians are small enough that I would repeat and randomize collections before preferring one configuration. The block-total scan also has a bounded capacity; this is not an indefinitely recursive scan implementation.
+| Items per invocation | Blocks | Median GPU ms |
+|---:|---:|---:|
+| 1 | 3,072 | 0.586432 |
+| 2 | 1,536 | 0.582752 |
+| 4 | 768 | 0.584224 |
+| 8 | 384 | 0.607904 |
 
-[Experiment 22 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/22_prefix_sum_scan.json).
+Two items per invocation gave the lowest median, about **1.35 billion input elements per second**. I divide the input length once by the time for all three dispatches. Multiplying by the dispatch count would credit the pipeline with three complete scans.
 
-## 23: the distribution is part of an atomic workload
+The first three medians span less than four microseconds. Eight items reduced the number of block totals again but took longer. The middle pass handles at most 3,072 totals, a limit the one-item case reaches exactly. A larger input would require a different configuration or another level of scanning.
 
-Experiment 23 builds a 256-bin histogram from uniformly distributed values, a 90%-hot-bin distribution, and a 75% hotset spanning eight bins. `global_atomics` updates the final histogram directly. `privatized_shared` builds a workgroup histogram, synchronizes its producers and consumers, and flushes only nonzero local bins to the global histogram.
+[Experiment 22 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/22_prefix_sum_scan.json).
 
-Both paths consume the same input for a given distribution. A CPU histogram checks all 256 output counts after each measured dispatch, including the distributions where most updates concentrate on a small set of addresses.
+## 23. The distribution is part of the histogram workload
 
-At `N=8,388,352`, one dispatch:
+I feed 8,388,352 values into 256 bins. One shader increments the final counters directly. The other maintains a histogram in each workgroup, synchronizes twice and flushes only nonempty bins. I use the same data for both shaders at each distribution and check all 256 counts against a CPU histogram after each dispatch.
 
-| Distribution | Global atomics median ms | Privatized shared median ms |
-|---|---:|---:|
-| Uniform | 177.194048 | 122.185504 |
-| 90% hot bin | 351.869824 | 23.921952 |
-| 75% eight-bin hotset | 225.880544 | 64.332512 |
+| Input distribution | Global GPU ms | Private histogram GPU ms | Global adds after privatization |
+|---|---:|---:|---:|
+| Uniform | 106.233728 | 58.059424 | 5,306,281 |
+| 90% hot bin | 237.686432 | 9.622272 | 828,653 |
+| 75% hot set across eight bins | 121.512032 | 28.069184 | 2,060,819 |
 
-The hot-bin case is particularly interesting because privatization changes how often the final global counters are touched. I can say that these implementations respond differently to skew; I cannot infer a universal atomic latency or a hardware contention counter from elapsed time. The shared path introduces its own local contention and flush work, and the bandwidth metric is a model of requested operations, not an observed bus trace.
+The direct version has one global add per input in every case. The hot bin is its slowest case and the private histogram's fastest. With most samples concentrated in one bin, many updates in a workgroup can share a single final add. The ratio of the two medians rises from **1.83× for uniform data to 24.70× for the hot bin**.
 
-In practice, I would include several real content distributions in a histogram benchmark. A uniform synthetic stream can conceal precisely the hot counters that matter in a visibility or material-binning pass.
+I estimate storage-buffer traffic as `4N + 8A` bytes for `N` inputs and `A` global adds. Each atomic read-modify-write counts as a four-byte read and a four-byte write. The private counts come from the number of nonempty bins per workgroup. The estimate excludes shared-memory operations, and only hardware counters could tell me how much traffic reached DRAM.
 
-![Histogram implementation times across three input distributions](/assets/blog/gpu-memory-experiments-2026-10-23/charts/histogram_atomic_contention_median_gpu_ms.png)
+![Histogram implementation times across three input distributions](/assets/blog/gpu-memory-experiments-2026-12-12/charts/histogram_atomic_contention_median_gpu_ms.png)
 
-[Experiment 23 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/23_histogram_atomic_contention.json).
+[Experiment 23 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/23_histogram_atomic_contention.json).
 
-## 24: compaction has an ordering contract and a survivor count
+## 24. Compaction has an ordering contract
 
-Experiment 24 compares global atomic append with a three-stage flag-scan, block-prefix, and scatter pipeline. A deterministic predicate selects survivors at nominal keep ratios of 5%, 25%, 50%, 75%, and 95%.
+Atomic append lets surviving invocations claim slots as they arrive. I can validate the length and exact membership of that output, but I can't promise its order. The three-dispatch alternative scans flags, computes block offsets and scatters survivors into input order. I check the exact sequence as well as the length for that version.
 
-The atomic path reserves output slots as invocations arrive, so its output is unordered. The staged path preserves input order. Validation respects that distinction: exact membership and length for unordered append, exact sequence and length for stable compaction. I would choose the required ordering contract before choosing an implementation for a production consumer.
+Both paths consider 786,432 input positions. The predicate uses the index, so only survivors load their source values. Here is what actually survived at each nominal keep ratio.
 
-At `N=786,432`, nominal 5% produced **39,307 survivors**. Atomic append used one dispatch and measured **2.545888 ms**; stable staged compaction used three and measured **0.952256 ms**. At nominal 50%, the corresponding medians were **3.452192 ms** and **0.683520 ms**. These are complete measured GPU paths, not just the final scatter.
+| Keep target | Survivors | Atomic append GPU ms | Stable pipeline GPU ms |
+|---:|---:|---:|---:|
+| 5% | 39,307 | 1.083136 | 0.442848 |
+| 25% | 196,669 | 1.163616 | 0.675232 |
+| 50% | 392,861 | 1.185600 | 0.706368 |
+| 75% | 589,211 | 1.190272 | 0.713408 |
+| 95% | 746,868 | 1.202336 | 0.720288 |
 
-The corrected traffic estimate follows the shader's actual paths. Discarded elements evaluate a predicate based on their index; they do not load the source value. With `N` inputs, `V` survivors, and `B` workgroups:
+With `N` input positions, `V` survivors and `B` workgroups, I count `16V` storage-buffer bytes for atomic append. Each survivor reads and writes a word and updates the counter. The stable pipeline uses `4 × (N + 4V + 4B + 1)` bytes, including local prefixes, block counts and offsets, the final count and survivor scatter accesses.
 
-```text
-atomic append: 16 * V bytes
-staged path:   4 * (N + 4*V + 4*B + 1) bytes
-```
+At 5% that gives **628,912 bytes for append and 3,823,796 bytes for the stable path**. The path with more modeled traffic finished in less than half the time. This is why I compare complete timings and keep useful input elements per second separate from estimated GB/s.
 
-The atomic model includes survivor input/output and an eight-byte modeled counter read-modify-write. The staged model includes per-element prefix writes, block counts/prefixes, the total count, and survivor-only scatter accesses. At 5%, the atomic estimate is **628,912 bytes**, not a full input read plus survivor traffic. These are source-level estimates, not measured DRAM bytes; input elements/s remains a separate useful-work metric.
+The staged implementation also needs six compute-visible storage-buffer bindings. I check both the per-stage and descriptor-set limits before using it.
 
-![Atomic append and stable staged compaction timings by keep ratio](/assets/blog/gpu-memory-experiments-2026-10-23/charts/stream_compaction_median_gpu_ms.png)
+![Atomic append and stable staged compaction timings by keep ratio](/assets/blog/gpu-memory-experiments-2026-12-12/charts/stream_compaction_median_gpu_ms.png)
 
-[Experiment 24 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/24_stream_compaction.json).
+[Experiment 24 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/24_stream_compaction.json).
 
-## 25: coherent input helps a kernel, but sorting has a bill
+## 25. How much time can I afford to spend sorting?
 
-The implemented capstone is a one-dimensional binning kernel, rather than a complete clustered-culling renderer. Each point contains an x coordinate and entity ID. The shader maps x to one of 64 bins, atomically reserves a slot, and writes the ID. Per-bin capacity equals the total entity count, preventing overflow at the cost of substantial list storage.
+This is the bin-building step I might use in a culling pipeline. A point has an x coordinate and an entity ID. The shader maps x to one of 64 bins, reserves a slot with an atomic add and writes the ID. Each bin can hold all 126,976 entities. That prevents overflow here and costs 32,505,856 bytes for the lists alone.
 
-`global_append` receives the original records. `coherent_append` receives CPU-sorted records. They execute the same shader. Validation checks counts and compares sorted entity-ID membership inside every bin, allowing the atomic append order to vary.
+I run the same shader on a shuffled scene and on the same records sorted by bin and entity ID on the CPU. I compare each bin's count and sorted IDs with a reference so that arbitrary atomic append order is legal.
 
-At `N=126,976` entities, one dispatch, the original/coherent medians were **2.776000 / 0.280128 ms** for uniform sparse input, **2.348352 / 0.237632 ms** for uniform dense input, and **1.998560 / 0.230240 ms** for clustered input.
+| Scene | Active bins | Shuffled GPU ms | CPU-sorted input GPU ms |
+|---|---:|---:|---:|
+| Uniform sparse | 64 | 2.589216 | 0.232000 |
+| Uniform dense | 8 | 2.109376 | 0.229088 |
+| Clustered | 20 | 2.352992 | 0.259776 |
 
-I read this as evidence that input order matters to this kernel. CPU sorting is outside its GPU timing, and the benchmark does not include downstream rendering savings. Before adopting sorting, I would measure preprocessing, determine how many dispatches reuse that order, and calculate the end-to-end break-even point. A lower dispatch time alone does not answer that question.
+Each ordering still performs 126,976 global adds. My model charges 20 bytes per entity, eight for the input, eight for the counter update and four for the ID store. The same **2,539,520 modeled bytes** cover very different timings.
 
-[Experiment 25 raw rows](/assets/blog/gpu-memory-experiments-2026-10-23/data/25_spatial_binning_clustered_culling_capstone.json).
+For the sparse scene the difference between medians is **2.357216 ms**. That's the most extra time I could spend on a serial preprocessing step for one use at those timings. CPU sorting is outside the measurement. If the scene changes every frame, I need to include that cost. If several passes can reuse the order, I'd measure the savings across those passes together.
 
-The [summary CSV](/assets/blog/gpu-memory-experiments-2026-10-23/data/summary.csv) and [snapshot manifest](/assets/blog/gpu-memory-experiments-2026-10-23/data/manifest.json) preserve the collection context. The [repository](https://github.com/semihguresci/gpu-memory-access-benchmark) provides project background; this article's evidence is the corrected site snapshot, including work that was uncommitted when collected.
+[Experiment 25 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/25_spatial_binning_clustered_culling_capstone.json).
 
-[Previous: tiling, live state, and barriers](/blog/gpu-memory-experiments-16-20-tiling-registers-and-barriers/) · [Next: alignment, heaps, and shared memory](/blog/gpu-memory-experiments-26-29-alignment-heaps-and-shared-memory/).
+[Summary CSV](/assets/blog/gpu-memory-experiments-2026-12-12/data/summary.csv) · [Evidence manifest and hashes](/assets/blog/gpu-memory-experiments-2026-12-12/data/manifest.json) · [Project repository](https://github.com/semihguresci/gpu-memory-access-benchmark)
+
+[Next: alignment, heaps, and shared memory](/blog/gpu-memory-experiments-26-29-alignment-heaps-and-shared-memory/).

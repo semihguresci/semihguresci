@@ -1,10 +1,12 @@
 ---
 title: "AoSoA and blocked layouts: measuring the tradeoffs"
 date: 2026-05-21
-last_modified_at: 2026-10-23
+last_modified_at: 2026-12-12
 tags: [gpu, memory, benchmark, vulkan]
 excerpt: "A comparison of AoS, SoA, and blocked AoSoA layouts, including the performance and integration tradeoffs."
 ---
+
+**December 2026 update.** These early results use the original two-million-particle case. In [the revised comparison](/blog/gpu-memory-experiments-06-10-layout-padding-and-precision/) I matched the field operations and checked the mass update within one unit in the last place. At 174,752 particles, a block width of 32 led the blocked layouts at 0.836416 ms. SoA took 0.804416 ms.
 
 Experiment 06 found that SoA was faster than AoS for its field-wise GPU
 workload. Experiment 07 adds a blocked Array of Structures of Arrays (AoSoA)
@@ -119,11 +121,7 @@ aosoa_blocked
 soa
 ```
 
-The method keeps the logical particle update fixed while changing only the
-storage layout: interleaved storage for AoS, blocked storage for AoSoA, and
-fully split storage for SoA. The plan also keeps the workload size, timing path,
-and correctness rules consistent across layouts, so the comparison is about
-layout rather than a different algorithm.
+The comparison uses interleaved storage for AoS, blocked storage for AoSoA and fully split storage for SoA. Changing a layout can also change the field operations and indexing arithmetic. The [updated measurements](/assets/blog/gpu-memory-experiments-2026-12-12/data/07_aosoa_blocked_layout.json) count those operations explicitly.
 
 The experiment reports:
 
@@ -131,7 +129,7 @@ The experiment reports:
 - relative speedup vs AoS
 - practical guidance on whether blocked layouts justify their complexity
 
-## Results
+## Results from the original build
 
 The report's `full_refresh_20260405` collection passed 60/60 correctness rows,
 and the test suite passed 37/37. GPU timestamps were supported, and the

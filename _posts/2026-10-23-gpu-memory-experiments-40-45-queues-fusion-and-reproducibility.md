@@ -1,110 +1,128 @@
 ---
-title: "GPU memory experiments 40–45: queues, fusion, and reproducibility"
+title: "GPU memory experiments, part 9: queues, fusion, and reproducibility"
 date: 2026-10-23
-og_image: /assets/blog/gpu-memory-experiments-2026-10-23/charts/persistent_threads_work_queues_ms.png
-og_image_alt: "Static and persistent task scheduling"
+last_modified_at: 2026-12-12
+og_image: /assets/blog/gpu-memory-experiments-2026-12-12/charts/persistent_threads_work_queues_ms.png
+og_image_alt: "Static task dispatch and a persistent queue claiming 256 tasks per workgroup"
 tags: [gpu, memory, vulkan, experiments]
-excerpt: "Persistent task claims, portable aggregates, dispatch fusion, layout sensitivity, and a reproducible single-GPU access signature."
+excerpt: "I replay the same task lists under two schedulers, time a whole workgroup aggregate and try dispatch fusion on two very different pipelines."
 ---
 
-The final group of experiments asks how memory decisions interact with scheduling and pipeline composition. I wanted to test whether a shared work queue pays for itself, whether subgroup helpers improve a complete primitive, and whether fewer dispatches necessarily produce a faster pipeline. The results give me several counterexamples to simple optimization rules.
+**Part 9 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: occupancy and rendering data](/blog/gpu-memory-experiments-35-39-occupancy-and-rendering-data/) · [Next: pointer chains, block order, and image fetches](/blog/gpu-memory-experiments-46-48-pointer-chains-and-memory-locality/)
 
-All numbers here come from `2026-10-23-integrity-fixes`, collected on an NVIDIA GeForce RTX 2080 SUPER with driver 610.88 and Vulkan 1.4.341. Each case used a **32 MiB total scratch budget**, two warmups, and five timed samples. I quote median GPU time and state the logical problem size and actual dispatch count. All exported correctness checks passed. CPU references run outside GPU timing, and validation layers were disabled for the performance collection.
+I tried folding several dispatches into one twice. For two independent transforms the difference at 2,097,152 elements was about **1.25 microseconds**. For a visibility pass followed by bucketing and token generation, the fused version took **13.25 milliseconds longer** at the same element count. Counting the dispatches would have told me very little about either result.
 
-## 40: a work queue has a price per claim
+This part of the **December evidence set** combines December 12 runs for 40 and 44 with November 8 runs for 41–43 and 45. I used an NVIDIA GeForce RTX 2080 SUPER, driver 610.88 and Vulkan 1.4.341, with a **32 MiB total scratch budget** per experiment. Each case had two warmups and five timed samples. Times are GPU medians for the complete operation, including the dependency that makes the output visible to the host. I ran CPU checks outside that interval. All 170 timed rows passed. Vulkan validation layers were off during collection.
 
-[Experiment 40 raw data](/assets/blog/gpu-memory-experiments-2026-10-23/data/40_persistent_threads_work_queues.json)
+## 40. How much work should a queue hand out at once?
 
-The static path gives one invocation one task. The persistent path launches **32,768 workers**; each worker atomically claims one task index, executes its integer loop, writes a per-task checksum, and claims again. Workers perform another claim when discovering that the queue is exhausted. Claim granularity is one task, with a single shared global cursor.
+The static shader gives one invocation one task. The persistent shader launches **128 workgroups of 256 invocations**. One lane claims a contiguous chunk of 256 tasks with a global atomic add. The group shares the starting index, each lane runs its task and the group synchronizes before claiming again. Every group makes a final claim to find out that the queue is empty.
 
-At **2,796,032 tasks and one dispatch per sample**:
+I generate one ordered array of task costs for each size and distribution and replay it under both schedulers. The analysis checks the input digest and total loop iterations for each pair. The CPU also checks each task’s output against a checksum computed from its index and loop count.
 
-| Task distribution | Static, median ms | Persistent queue, median ms |
+| Tasks | Cost distribution | Loop iterations | Static, ms | Queue, ms |
+|---:|---|---:|---:|---:|
+| 262,144 | Uniform | 33,419,460 | 0.106272 | 0.128352 |
+| 262,144 | Skewed | 13,780,518 | 0.106944 | 0.121728 |
+| 1,048,576 | Uniform | 133,687,311 | 0.383808 | 0.470880 |
+| 1,048,576 | Skewed | 55,024,889 | 0.386912 | 0.468000 |
+| 2,796,032 | Uniform | 356,494,295 | 1.000928 | 1.236864 |
+| 2,796,032 | Skewed | 146,908,415 | 1.003232 | 1.126048 |
+
+![One-dispatch GPU times for the two schedulers on matched task lists](/assets/blog/gpu-memory-experiments-2026-12-12/charts/persistent_threads_work_queues_ms.png)
+
+At the largest size the queue made 10,922 useful claims and 128 terminating claims in one dispatch. The queue took **23.6% longer** on the uniform list and **12.2% longer** on the skewed list. Each comparison across a row holds the work fixed. Reading down the table needs more care. The uniform tasks run 96–159 iterations each. In the skewed distribution about 85% run just 8–31 iterations, with the rest running 96–383.
+
+I would keep static dispatch for these lists. The queue changes the launch geometry and adds group barriers as well as atomic operations. To find out where scheduling starts to pay for itself, I would sweep the claim size and vary the long tasks while keeping total work fixed.
+
+[Experiment 40 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/40_persistent_threads_work_queues.json)
+
+## 41. What does the caller get from a subgroup reduction?
+
+Every invocation receives the same result as the rest of its 256-lane workgroup. The shader adds the inputs and adds 17 for each odd input, with unsigned 32-bit wraparound. The CPU computes the aggregate independently for each group and checks every output. I initialize each destination to the complement of the expected result before dispatch.
+
+The shared baseline reduces two 256-entry arrays. The subgroup version uses `subgroupAdd` and a ballot to form partial sums and odd counts. One invocation combines the partials in shared memory and the group reads back the result. The reported subgroup size was 32. The shader uses the actual subgroup count and makes no assumption about the mapping from local IDs to subgroup lanes.
+
+| Elements per dispatch | Shared tree, ms | Subgroup-assisted, ms |
+|---:|---:|---:|
+| 1,048,576 | 0.384960 | 0.384864 |
+| 4,194,304 | 1.498752 | 1.500768 |
+
+At the larger size the medians are **2.016 microseconds** apart. The five shared-tree samples range from 1.493568 to 2.364288 ms. I would keep both implementations in consideration. The measured operation includes combining the partials, synchronizing and broadcasting the answer. It tells me little about the cost of a single subgroup instruction.
+
+[Experiment 41 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/41_subgroup_operations_study.json)
+
+## 42. Two independent transforms on one queue
+
+The name `async_compute_overlap` needs some explanation. I submit the work on a single compute queue. The serial version runs transform A, inserts a compute barrier and runs transform B on a separate input. The fused version does both transforms in one invocation. Both write two complete output arrays, which I check on the CPU.
+
+| Logical elements | Serial, two dispatches, ms | Fused, one dispatch, ms |
+|---:|---:|---:|
+| 1,048,576 | 0.764160 | 0.767104 |
+| 2,097,152 | 1.509696 | 1.508448 |
+
+![GPU time for two independent transforms executed serially or fused on one queue](/assets/blog/gpu-memory-experiments-2026-12-12/charts/async_compute_overlap_ms.png)
+
+The slightly lower median changes sides between the two sizes. At the larger size one fused sample took 2.366208 ms, enough variation to make a microsecond-scale preference hard to defend. One logical element includes both transforms, with two four-byte reads and two four-byte writes. I count `N` such elements for either path.
+
+This comparison leaves asynchronous overlap untested. For that I would run the independent passes concurrently on separate queues, measure the time until both finish and inspect a trace to see where they overlap.
+
+[Experiment 42 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/42_async_compute_overlap.json)
+
+## 43. The access stream changes my layout choice
+
+Each invocation reads eight words for one primitive and writes a checksum. The array of structures (AoS) packs the active words together at the start of a 64-byte record. The structure of arrays (SoA) has eight dense field arrays totaling 32 bytes per primitive. I check every checksum against the CPU mapping for the chosen access pattern.
+
+For **174,592 primitives and one dispatch**, the two columns reverse order.
+
+| Source indices | AoS, ms | SoA, ms |
 |---|---:|---:|
-| Uniform-cost family | 2.290240 | 6.098912 |
-| Skewed-tail family | 2.295232 | 6.906784 |
+| Sequential | 0.678368 | 0.433376 |
+| Hashed | 0.921376 | 2.606496 |
 
-![Static and persistent task scheduling](/assets/blog/gpu-memory-experiments-2026-10-23/charts/persistent_threads_work_queues_ms.png)
+For sequential indices, adjacent lanes reading one field see consecutive words in SoA. For hashed indices, the eight words a single lane needs still sit together in AoS. I would investigate those address patterns first. The layouts differ in storage footprint too, and hashing permits repeated source indices.
 
-The CPU oracle computes every task's expected checksum from its index and loop count. The comparison covers the entire output, rather than inferring completion from the queue cursor alone.
+The shader stops at a checksum. A ray traversal would introduce data-dependent addresses, intersections and different path lengths. To carry this result into a renderer I would replay the same rays against fixed geometry and include the cost of repacking the records.
 
-These inputs do not repay this queue's overhead. That observation combines several choices: one atomic per task claim, a fixed worker population, and different launch geometry from static partitioning. The variants draw from the same cost distributions but have separately generated samples. For example, the skewed-tail means are approximately **52.54** and **52.52 iterations per task**. They are close, but the comparison is not a paired replay of exactly the same cost array.
+[Experiment 43 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/43_ray_friendly_memory_layouts.json)
 
-I would next vary claim chunk size and task duration independently, while reusing an identical task list across strategies. Chunking could amortize atomics but worsen load balance. The exported bandwidth also includes a queue-operation estimate for the persistent path, so its GB/s is not directly comparable to static useful-payload bandwidth as a measure of bus utilization.
+## 44. Fewer reads and a slower pipeline
 
-## 41: measure the aggregate promised to the caller
+This time each stage uses a result from the previous one. The first classifies visibility, the second assigns a bucket and the third emits a token. The staged version issues three dispatches with barriers. The fused version issues one. Both write visibility flags, buckets and tokens.
 
-[Experiment 41 raw data](/assets/blog/gpu-memory-experiments-2026-10-23/data/41_subgroup_operations_study.json)
+Before every run I fill the bucket array with **64**. Visible records must get a value from 0 to 63. Invisible records must get `0xffffffff`. If a shader skips the invisible store, the CPU can now distinguish the untouched entry from a correct result. I check all three arrays after timing.
 
-Both implementations return a workgroup-wide result to every invocation:
+| Records | Visible | Staged, ms | Fused, ms |
+|---:|---:|---:|---:|
+| 1,048,576 | 681,389 | 14.924768 | 22.258816 |
+| 2,097,152 | 1,363,386 | 29.308672 | 42.556064 |
 
-```text
-result = uint32_sum(all workgroup inputs) + 17 * count(odd inputs)
-```
+At the larger size fusion took **45.2% longer**. I find it useful to account for the bytes two ways here. Useful payload counts one input word and one final token per record, or `8N` bytes. The shader code also accesses intermediate arrays. For `N` records and `V` visible records I estimate `32N + 4V` bytes of storage-buffer requests for staging and `16N` for fusion. The last staged pass reads a bucket only for a visible record.
 
-The shared baseline reduces two 256-entry arrays. The subgroup path uses an arithmetic sum and ballot count within each subgroup, then combines the actual subgroup partials through shared memory. The result depends on workgroup membership, not on any assumed relationship between local indices and subgroup lanes. Out-of-range inputs contribute zero, and unsigned sums wrap consistently in the shader and CPU oracle.
+| Path at 2,097,152 records | Useful GB/s | Estimated request bytes | Estimated request GB/s |
+|---|---:|---:|---:|
+| Staged | 0.572 | 72,562,408 | 2.476 |
+| Fused | 0.394 | 33,554,432 | 0.788 |
 
-At **4,194,304 elements and one dispatch**, the shared baseline measured **2.062016 ms**, while subgroup intrinsics measured **3.441984 ms**. The recorded subgroup size was 32. I compare every output with an independent CPU workgroup aggregate after each measured run, first initializing outputs to values that differ from the expected result.
+Neither rate measures physical DRAM traffic. The model predicts fewer requested bytes for fusion, yet staging finished sooner at both sizes. I would inspect compiled code, branches and resource usage before assigning a cause. This pipeline ends at token generation. Compaction, indirect draws and shading remain outside the test.
 
-This result is compatible with the hybrid reduction improvement in Experiment 30 because the complete operations differ. Here, a serial combination of subgroup partials, shared-memory communication, barriers, and a result broadcast all belong to the primitive being measured. I cannot read the difference as the latency of `subgroupAdd` or ballot instructions. The common payload is eight bytes per element, excluding internal shared-memory work.
+[Experiment 44 raw rows](/assets/blog/gpu-memory-experiments-2026-12-12/data/44_gpu_driven_pipeline_blocks.json)
 
-## 42: this is serial versus fused execution on one queue
+## 45. A reference run for a second GPU
 
-[Experiment 42 raw data](/assets/blog/gpu-memory-experiments-2026-10-23/data/42_async_compute_overlap.json)
+I want a second device to reproduce the same inputs and index mappings before I compare performance. Each invocation loads one source word, transforms it and writes one result. In addition to comparing every output with the CPU reference I record a checksum over the returned array. Each of the six cases produced one stable checksum across all five samples.
 
-The experiment's original name mentions asynchronous compute, but the implementation compares **two serial dispatches with one fused dispatch on the same queue**. Pass A transforms one input stream; pass B independently transforms another. The fused shader executes both transforms and materializes both output arrays in one invocation.
+| Elements per dispatch | Contiguous, ms | Stride eight, ms | Hashed, ms |
+|---:|---:|---:|---:|
+| 1,048,576 | 0.384832 | 1.744256 | 2.126304 |
+| 4,194,304 | 1.502240 | 10.180480 | 15.285312 |
 
-For **2,097,152 logical elements**, serial execution measured **3.457472 ms across two dispatches**. Fused execution measured **2.059648 ms across one dispatch**. Both consume two four-byte inputs and produce two four-byte outputs per logical element. The oracle validates both complete output streams. Logical throughput counts `N`, not `2N`, because each reported operation includes both transforms.
+![Median GPU time for contiguous, stride-eight and hashed indexing at both sizes](/assets/blog/gpu-memory-experiments-2026-12-12/charts/cross_gpu_reproducibility_ms.png)
 
-![Serial and fused independent transforms](/assets/blog/gpu-memory-experiments-2026-10-23/charts/async_compute_overlap_ms.png)
+The stride mapping is `(8 * index) % N`. At 4,194,304 elements it reads **524,288 distinct positions** eight times each. The hash can collide as well and adds address arithmetic. The same number of requested words can therefore cover different amounts of source data.
 
-This is evidence about dispatch composition and scheduling for this pair of kernels. There are no concurrent queues, semaphore fan-out/join, or measurements of overlap between independent submissions. To study actual asynchronous execution, I would need to expose available queues, run identical independent workloads concurrently, and verify overlap with a trace. A faster fused shader cannot answer that question.
+The [raw rows for experiment 45](/assets/blog/gpu-memory-experiments-2026-12-12/data/45_cross_gpu_reproducibility.json) include the seed and checksums. For example, the larger hashed case returned `1449648733007028410` each time. That gives me a concrete value to check on a second GPU. So far this evidence covers one GPU and one driver.
 
-## 43: layout preferences change with the access stream
+The [summary table](/assets/blog/gpu-memory-experiments-2026-12-12/data/summary.csv) and [provenance manifest](/assets/blog/gpu-memory-experiments-2026-12-12/data/manifest.json) cover the December evidence set. The layout reversal in 43 is the result I want to follow up. How much can I change the timing just by changing which lane reads which address, while still visiting every word exactly once?
 
-[Experiment 43 raw data](/assets/blog/gpu-memory-experiments-2026-10-23/data/43_ray_friendly_memory_layouts.json)
-
-Each invocation reads eight active words for one logical primitive and folds them into a deterministic checksum. The AoS representation has a 64-byte record stride. The SoA representation stores the eight fields in separate contiguous planes, using 32 active bytes per primitive. Each is tested with sequential and hashed source indices.
-
-At **174,592 primitives and one dispatch**:
-
-| Layout and access | Median GPU ms |
-|---|---:|
-| AoS, sequential | 1.342016 |
-| SoA, sequential | 0.427168 |
-| AoS, hashed | 0.904992 |
-| SoA, hashed | 2.652288 |
-
-I validate every checksum against the corresponding CPU address mapping and transform. The sequential result makes SoA attractive for field-wise reads here, while the hashed result favors AoS in this collection. That reversal is more useful to me than a blanket claim that either layout is faster.
-
-The experiment changes storage footprint as well as layout, and hashing can revisit source records. It therefore does not hold unique footprint constant. Despite the ray-oriented name, there are no rays, intersections, traversal dependencies, or hit results. Applying the finding to a renderer requires another experiment with fixed geometry and queries, including the cost of repacking or reordering data.
-
-## 44: fusion does not guarantee a faster pipeline
-
-[Experiment 44 raw data](/assets/blog/gpu-memory-experiments-2026-10-23/data/44_gpu_driven_pipeline_blocks.json)
-
-This proxy classifies visibility, assigns one of 64 buckets, and emits a token. The staged path uses three dispatches with explicit dependencies. The fused path computes all stages in one dispatch. Both still write visibility and bucket arrays, making the intermediate results observable and comparable; fusion reduces intermediate reads and repeated input reads rather than removing every intermediate store.
-
-At **2,097,152 elements**, the staged path measured **42.963392 ms across three dispatches**, compared with **49.800416 ms for one fused dispatch**. Visibility uses a hash-based threshold of 650 out of 1,000 possible values. The CPU reference checks all visibility flags, bucket values, and final tokens after each timed execution.
-
-The common reported bandwidth numerator counts useful input and final output, **eight bytes per element**. Separate row notes estimate the larger internal traffic. This distinction matters: a logical-payload metric makes the final task comparable but does not account for all traffic caused by staging.
-
-I would inspect generated code and repeat this comparison before explaining why the fused version loses. Pipeline shape, branches, and resource use all need evidence. The current workload does not compact a visible stream, generate indirect draw arguments, or submit rendering work. Its result is about these materialized transforms, not the performance of a complete GPU-driven renderer.
-
-## 45: establish a reproducible signature before claiming portability
-
-[Experiment 45 raw data](/assets/blog/gpu-memory-experiments-2026-10-23/data/45_cross_gpu_reproducibility.json)
-
-The last experiment uses deterministic input, mapping seeds, integer transforms, full CPU output checks, and an exported checksum. It provides three access modes: contiguous indexing, stride-eight indexing modulo `N`, and hashed indexing modulo `N`.
-
-At **4,194,304 elements and one dispatch**, the contiguous reference measured **1.517632 ms**, stride-eight **11.026688 ms**, and hashed access **32.160672 ms**. The raw files retain each iteration and its configuration, so another device can reproduce the same mapping and compare both correctness and performance.
-
-![Deterministic access-pattern signature](/assets/blog/gpu-memory-experiments-2026-10-23/charts/cross_gpu_reproducibility_ms.png)
-
-The addressing modes do not visit an equal number of unique source elements. At this power-of-two size, stride eight reaches only **524,288 distinct indices**, repeating that subset eight times. Hashing also permits collisions and adds index-generation arithmetic. All paths request one source value per invocation, but requested bytes do not describe cache residency or physical traffic.
-
-I have one GPU and one driver in this collection. The experiment establishes an auditable starting signature, not a cross-GPU ranking. A useful extension would collect the same revision on additional devices, preserve device and allocation metadata, and compare repeated independent runs. Correctness checksums would help detect accidental input or implementation drift before I compared timings.
-
-The [aggregate summary](/assets/blog/gpu-memory-experiments-2026-10-23/data/summary.csv) and [provenance manifest](/assets/blog/gpu-memory-experiments-2026-10-23/data/manifest.json) accompany this snapshot. These results leave me with concrete follow-ups: coarser queue claims, paired input streams, actual queue overlap, equal-footprint layout controls, and a second GPU. Each would answer a more specific question than the experiment name alone.
-
-[Series overview](/blog/gpu-memory-experiments-series/) · [Previous: occupancy and rendering data](/blog/gpu-memory-experiments-35-39-occupancy-and-rendering-data/)
+[Next: pointer chains, block order, and image fetches](/blog/gpu-memory-experiments-46-48-pointer-chains-and-memory-locality/)

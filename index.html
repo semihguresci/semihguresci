@@ -132,14 +132,14 @@ last_modified_at: 2026-12-12
       <article class="card">
         <div class="card__media card__media--chart">
           <picture>
-            <source type="image/webp" srcset="{{ '/assets/blog/gpu-memory-experiments-2026-10-23/charts/aos_vs_soa_gpu_ms_vs_size.webp' | relative_url }}" />
-            <img src="{{ '/assets/blog/gpu-memory-experiments-2026-10-23/charts/aos_vs_soa_gpu_ms_vs_size.png' | relative_url }}" alt="Line chart of GPU dispatch time against problem size for AoS and SoA layouts. AoS time rises steeply while SoA stays low." width="1800" height="900" loading="lazy" decoding="async" />
+            <source type="image/webp" srcset="{{ '/assets/blog/gpu-memory-experiments-2026-12-12/charts/aos_vs_soa_gpu_ms_vs_size.webp' | relative_url }}" />
+            <img src="{{ '/assets/blog/gpu-memory-experiments-2026-12-12/charts/aos_vs_soa_gpu_ms_vs_size.png' | relative_url }}" alt="Line chart of GPU dispatch time against problem size for AoS and SoA layouts. At 524,288 particles the median is 18.33 ms for AoS and 1.34 ms for SoA." width="1800" height="900" loading="lazy" decoding="async" />
           </picture>
         </div>
         <div class="card__body">
           <p class="card__kicker">Experiments · Vulkan compute</p>
           <h3>GPU memory experiments</h3>
-          <p>45 Vulkan compute experiments on data layout, coalescing, cache locality, and bandwidth. Experiment 06 compares AoS and SoA dispatch time.</p>
+          <p>48 Vulkan compute experiments on data layout, coalescing, cache locality, and bandwidth. Experiment 06 compares AoS and SoA dispatch time.</p>
           <ul class="tags" aria-label="Technologies">
             <li>Vulkan</li>
             <li>Compute</li>
@@ -224,16 +224,17 @@ last_modified_at: 2026-12-12
         </div>
       </article>
       <article class="metric">
-        <p class="metric__value"><span class="metric__total">45</span></p>
+        <p class="metric__value"><span class="metric__total">48</span></p>
         <h3 class="metric__label">Vulkan compute experiments</h3>
-        <p class="metric__text">Layout, coalescing, cache locality, bandwidth, subgroups, and synchronization, written up as a nine-part series.</p>
+        <p class="metric__text">Layout, coalescing, cache locality, bandwidth, subgroups, and synchronization, written up as a ten-part series.</p>
         <a class="link" href="{{ '/blog/gpu-memory-experiments-series/' | relative_url }}">Read the series <span aria-hidden="true">→</span></a>
         <div class="cells" aria-hidden="true">
-          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
         </div>
       </article>
     </div>

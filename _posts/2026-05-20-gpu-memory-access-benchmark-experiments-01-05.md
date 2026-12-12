@@ -1,14 +1,16 @@
 ---
 title: "GPU memory benchmarks: the first five experiments"
 date: 2026-05-20
-last_modified_at: 2026-10-23
+last_modified_at: 2026-12-12
 tags: [gpu, memory, benchmark, vulkan]
 excerpt: "Five experiments establish a baseline for dispatch overhead, workgroup size, contiguous bandwidth, and indexing costs."
 ---
 
+**December 2026 update.** This article preserves the early dispatch and indexing measurements. In [part 1 of the revised series](/blog/gpu-memory-experiments-01-05-dispatch-and-measurement/) I give the empty and write kernels matching dependencies, report each dispatch count separately and test offset wrapping on small buffers. The timings below use the earlier harness.
+
 The first five experiments establish the measurement baseline for the GPU
 memory access benchmark. They check dispatch correctness, compare workgroup
-sizes, measure contiguous memory throughput, and isolate indexing overhead.
+sizes, measure contiguous memory throughput, and compare indexing strategies.
 These results provide a reference for later experiments on data layout,
 strides, cache reuse, and shared memory.
 
@@ -31,7 +33,7 @@ The measured run completed with 720/720 correctness-pass rows on an RTX 2080
 SUPER, with GPU timestamps supported. At the largest tested problem size, the
 fastest path was the `noop` variant at `0.009104 ms`.
 
-The no-op variant provides a floor for dispatch and timing overhead.
+The no-op variant gives a reference for dispatch and timing overhead. The revised experiment records the dependencies on both paths explicitly.
 Deterministic writes check that the benchmark launches and validates kernels
 that touch memory. These checks help distinguish memory-system behavior from
 measurement errors in later bandwidth results.
@@ -44,10 +46,9 @@ and correctness checks fixed. Its purpose is to determine which workgroup size
 is fastest and most stable on the tested GPU, not to declare a universal best
 size.
 
-The refreshed result covered 12 cases. At the largest tested
+The original run covered 12 cases. At the largest tested
 `problem_size=2097152`, `local_size_x=512` was fastest with a median GPU time
-of `0.013728 ms`. The report also notes about `414.69%` spread between the
-fastest and slowest median GPU-time cases in the focus set.
+of `0.013728 ms`. The dispatch count matters when comparing these medians.
 
 Workgroup size changes scheduling, occupancy, and latency hiding even when
 memory access stays contiguous. Layout and access-pattern comparisons therefore
@@ -59,7 +60,7 @@ Experiment 03 compares `read_only`, `write_only`, and `read_write_copy` across a
 size sweep. The plan uses these contiguous modes as a roofline-style reference
 for later bandwidth measurements.
 
-The refreshed result covered 3 benchmark cases. At the largest tested
+The original run covered 3 benchmark cases. At the largest tested
 `problem_size=4194304`, the fastest variant was `write_only`, with median GPU
 time `0.047264 ms` and median bandwidth `354.968 GB/s`.
 
@@ -74,7 +75,7 @@ Experiment 04 establishes the baseline for contiguous thread-to-data
 mapping. Its plan maps one invocation to one contiguous element in both source
 and destination buffers while keeping arithmetic and memory footprint fixed.
 
-The refreshed result covered the single sequential variant. At
+The original run covered the single sequential variant. At
 `problem_size=4194304`, `sequential_read_write` reached `0.084256 ms` median GPU
 time and `398.244 GB/s` median bandwidth.
 
@@ -89,7 +90,7 @@ global IDs to logical elements. It compares `direct`, `fixed_offset`, and
 `grid_stride` mapping while keeping arithmetic, memory traffic, and output
 semantics constant.
 
-The refreshed result covered 3 variants. At `problem_size=4194304`, the fastest
+The original run covered 3 variants. At `problem_size=4194304`, the fastest
 variant was `offset`, with median GPU time `0.079968 ms` and `419.598 GB/s`
 median bandwidth.
 
@@ -100,7 +101,7 @@ easier to interpret.
 
 ## Using these baselines
 
-Each experiment isolates a different part of the execution path:
+I use each experiment to ask a different question about the execution path.
 
 | Stage | What it teaches |
 | --- | --- |

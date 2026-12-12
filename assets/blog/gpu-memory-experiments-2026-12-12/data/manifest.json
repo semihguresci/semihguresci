@@ -1,0 +1,858 @@
+{
+  "snapshot_date": "2026-12-12",
+  "series_url": "https://semihguresci.com/blog/gpu-memory-experiments-series/",
+  "repository": "https://github.com/semihguresci/gpu-memory-access-benchmark",
+  "reports_commit": "f67a3f397a03eead062d2748bfc684ecca78b74e",
+  "path_base": "/assets/blog/gpu-memory-experiments-2026-12-12/",
+  "provenance_scope": "Each experiment uses a single measurement revision. The December exports come from a clean checkout. The November build included local changes. Each JSON records its own binary, source-tree and shader hashes.",
+  "measurement_revisions": [
+    {
+      "revision": "2026-11-08-remaining-review-fixes",
+      "timed_rows": 1870,
+      "experiments": [
+        "02_local_size_sweep",
+        "03_memory_copy_baseline",
+        "04_sequential_indexing",
+        "12_gather_access_pattern",
+        "13_scatter_access_pattern",
+        "14_read_reuse_cache_locality",
+        "15_bandwidth_saturation_sweep",
+        "16_shared_memory_tiling",
+        "17_tile_size_sweep",
+        "18_register_pressure_proxy",
+        "19_branch_divergence",
+        "20_barrier_synchronization_cost",
+        "21_parallel_reduction",
+        "22_prefix_sum_scan",
+        "27_cache_thrashing_random_vs_sequential",
+        "29_shared_memory_bank_conflict_study",
+        "30_subgroup_reduction_variants",
+        "31_subgroup_scan_variants",
+        "32_subgroup_stream_compaction_variants",
+        "33_two_dimensional_locality_transpose_study",
+        "34_radix_sort_gpu",
+        "36_bvh_node_layout",
+        "37_frame_to_frame_coherence",
+        "41_subgroup_operations_study",
+        "42_async_compute_overlap",
+        "43_ray_friendly_memory_layouts",
+        "45_cross_gpu_reproducibility"
+      ]
+    },
+    {
+      "revision": "2026-12-12-benchmark-integrity",
+      "timed_rows": 4265,
+      "experiments": [
+        "01_dispatch_basics",
+        "05_global_id_mapping_variants",
+        "06_aos_vs_soa",
+        "07_aosoa_blocked_layout",
+        "08_std430_std140_packed",
+        "09_vec3_vec4_padding_costs",
+        "10_scalar_type_width_sweep",
+        "11_coalesced_vs_strided",
+        "23_histogram_atomic_contention",
+        "24_stream_compaction",
+        "25_spatial_binning_clustered_culling_capstone",
+        "26_warp_level_coalescing_alignment",
+        "28_device_local_vs_host_visible_heap_placement",
+        "35_occupancy_modeling",
+        "38_frustum_vs_clustered_culling",
+        "39_tiled_light_assignment",
+        "40_persistent_threads_work_queues",
+        "44_gpu_driven_pipeline_blocks",
+        "46_dependent_load_latency",
+        "47_block_reorder_factorial",
+        "48_buffer_vs_image_representation"
+      ]
+    }
+  ],
+  "gpu_name": "NVIDIA GeForce RTX 2080 SUPER",
+  "driver_version_display": "610.88",
+  "vulkan_api_version": "1.4.341",
+  "timed_iterations": 5,
+  "warmup_iterations": 2,
+  "validation_enabled_during_timing": false,
+  "experiments": 48,
+  "timed_rows": 6135,
+  "cases": 1227,
+  "scratch_budget": "32 MiB except 35 at 64 MiB and 34, 47, 48 at 128 MiB. The budget covers total buffer payload and excludes allocation padding.",
+  "correctness_scope": "All 6,135 timed rows passed their configured output checks. The summary groups rows by experiment, variant, logical problem size and dispatch count. GB/s definitions differ by experiment. See the raw row notes.",
+  "files": [
+    {
+      "path": "data/01_dispatch_basics.json",
+      "kind": "raw_export",
+      "experiment_id": "01_dispatch_basics",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 1040,
+      "cases": 208,
+      "scratch_mib": 32,
+      "sha256": "fb7018bed953e07b9b4ec1ccb82ec9e457cd11dc8e3331a747987baf0093627a",
+      "bytes": 553638
+    },
+    {
+      "path": "data/02_local_size_sweep.json",
+      "kind": "raw_export",
+      "experiment_id": "02_local_size_sweep",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 540,
+      "cases": 108,
+      "scratch_mib": 32,
+      "sha256": "9e79327b90e0fbe960d3b18aea0b32bd82f3d7b7ddff38110aa30f02f0e9fe61",
+      "bytes": 285897
+    },
+    {
+      "path": "data/03_memory_copy_baseline.json",
+      "kind": "raw_export",
+      "experiment_id": "03_memory_copy_baseline",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 75,
+      "cases": 15,
+      "scratch_mib": 32,
+      "sha256": "a28dd677e6c10b4b77e35766f4877772e67c80d449e385c4849985d39ac8c3ee",
+      "bytes": 39385
+    },
+    {
+      "path": "data/04_sequential_indexing.json",
+      "kind": "raw_export",
+      "experiment_id": "04_sequential_indexing",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 520,
+      "cases": 104,
+      "scratch_mib": 32,
+      "sha256": "1e021ab304271153b3a99e4c1f3ad5c49452824c666f9cb3da4ab31bfc7d93ce",
+      "bytes": 302830
+    },
+    {
+      "path": "data/05_global_id_mapping_variants.json",
+      "kind": "raw_export",
+      "experiment_id": "05_global_id_mapping_variants",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 1560,
+      "cases": 312,
+      "scratch_mib": 32,
+      "sha256": "29e89b04f614195158e4edcf7b897d983f20ccc4bb4525c1c6730c69b2ce5d52",
+      "bytes": 1031031
+    },
+    {
+      "path": "data/06_aos_vs_soa.json",
+      "kind": "raw_export",
+      "experiment_id": "06_aos_vs_soa",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 30,
+      "cases": 6,
+      "scratch_mib": 32,
+      "sha256": "1c485f8c1cbfc3e3fd60b20a7fab7e2360938705caf2acb0cfb7c226485cdc26",
+      "bytes": 27958
+    },
+    {
+      "path": "data/07_aosoa_blocked_layout.json",
+      "kind": "raw_export",
+      "experiment_id": "07_aosoa_blocked_layout",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 60,
+      "cases": 12,
+      "scratch_mib": 32,
+      "sha256": "46dc1af0cef7f4cd1838513bd9257840e9cd2d6bf042f91d6c1b15303f1f57f9",
+      "bytes": 55654
+    },
+    {
+      "path": "data/08_std430_std140_packed.json",
+      "kind": "raw_export",
+      "experiment_id": "08_std430_std140_packed",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 75,
+      "cases": 15,
+      "scratch_mib": 32,
+      "sha256": "ff0cc5cfe25bcc71495271e911943af8482ca66ec9fcfb1cf99ce6c3e4e01bef",
+      "bytes": 48738
+    },
+    {
+      "path": "data/09_vec3_vec4_padding_costs.json",
+      "kind": "raw_export",
+      "experiment_id": "09_vec3_vec4_padding_costs",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 75,
+      "cases": 15,
+      "scratch_mib": 32,
+      "sha256": "f8206e16337d6ae4423174c1af3a4b279a8876a114385ac23909ab62fec64f2f",
+      "bytes": 47366
+    },
+    {
+      "path": "data/10_scalar_type_width_sweep.json",
+      "kind": "raw_export",
+      "experiment_id": "10_scalar_type_width_sweep",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 50,
+      "cases": 10,
+      "scratch_mib": 32,
+      "sha256": "1ec9ef5f2de57714b75a82c6a42570fee491bd2bacf36e5a7e808c0438c3922a",
+      "bytes": 42898
+    },
+    {
+      "path": "data/11_coalesced_vs_strided.json",
+      "kind": "raw_export",
+      "experiment_id": "11_coalesced_vs_strided",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 35,
+      "cases": 7,
+      "scratch_mib": 32,
+      "sha256": "f2a7c5611c1e511f70aa97dbfc887d67e9cbb791bb59e5f40dc9bd3ed6f6cc60",
+      "bytes": 30316
+    },
+    {
+      "path": "data/12_gather_access_pattern.json",
+      "kind": "raw_export",
+      "experiment_id": "12_gather_access_pattern",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 20,
+      "cases": 4,
+      "scratch_mib": 32,
+      "sha256": "2f0bd38435699ee50213c507ddc8cfcd5df8a6767885ca1087d331e6ceb2fb93",
+      "bytes": 19119
+    },
+    {
+      "path": "data/13_scatter_access_pattern.json",
+      "kind": "raw_export",
+      "experiment_id": "13_scatter_access_pattern",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 15,
+      "cases": 3,
+      "scratch_mib": 32,
+      "sha256": "109d4563eab832ce98619c7955d8b61ddbd2dd7afca35a79026db2f595f87c14",
+      "bytes": 15066
+    },
+    {
+      "path": "data/14_read_reuse_cache_locality.json",
+      "kind": "raw_export",
+      "experiment_id": "14_read_reuse_cache_locality",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 25,
+      "cases": 5,
+      "scratch_mib": 32,
+      "sha256": "84eef77428464756e37dd2b4223e277626a18ca28f961f33fb95c2edfd82ba69",
+      "bytes": 27742
+    },
+    {
+      "path": "data/15_bandwidth_saturation_sweep.json",
+      "kind": "raw_export",
+      "experiment_id": "15_bandwidth_saturation_sweep",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 75,
+      "cases": 15,
+      "scratch_mib": 32,
+      "sha256": "70c1d501a1f75968df77c433e64a451f2a4ea2dbd118e04646476c809dc7ebbb",
+      "bytes": 43747
+    },
+    {
+      "path": "data/16_shared_memory_tiling.json",
+      "kind": "raw_export",
+      "experiment_id": "16_shared_memory_tiling",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 40,
+      "cases": 8,
+      "scratch_mib": 32,
+      "sha256": "b554f6c69e71c0467708c0994e8dbe36168385216c0f6a3eef831c2a33ffcdd4",
+      "bytes": 37325
+    },
+    {
+      "path": "data/17_tile_size_sweep.json",
+      "kind": "raw_export",
+      "experiment_id": "17_tile_size_sweep",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 40,
+      "cases": 8,
+      "scratch_mib": 32,
+      "sha256": "9573309ca0557519a37cabf4f1eafc4f7031f36a987db95b66cd8e094d01a2f6",
+      "bytes": 36560
+    },
+    {
+      "path": "data/18_register_pressure_proxy.json",
+      "kind": "raw_export",
+      "experiment_id": "18_register_pressure_proxy",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 20,
+      "cases": 4,
+      "scratch_mib": 32,
+      "sha256": "87715ed042cc94bf789b1800d77c80ed91b55dddcfc9bde306404633541abee8",
+      "bytes": 19800
+    },
+    {
+      "path": "data/19_branch_divergence.json",
+      "kind": "raw_export",
+      "experiment_id": "19_branch_divergence",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 30,
+      "cases": 6,
+      "scratch_mib": 32,
+      "sha256": "33e584aad939de9d0310fc9c45155e353728cf36be5f3c39c290f6afa8f11b1e",
+      "bytes": 26606
+    },
+    {
+      "path": "data/20_barrier_synchronization_cost.json",
+      "kind": "raw_export",
+      "experiment_id": "20_barrier_synchronization_cost",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 50,
+      "cases": 10,
+      "scratch_mib": 32,
+      "sha256": "7570b1b95e56b8d84158f25f9898372be00e0bdfe48f202c4aa55ff7eea4088a",
+      "bytes": 49582
+    },
+    {
+      "path": "data/21_parallel_reduction.json",
+      "kind": "raw_export",
+      "experiment_id": "21_parallel_reduction",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 60,
+      "cases": 12,
+      "scratch_mib": 32,
+      "sha256": "96bc41c9ec22346497dadbe5939e47b961e54aa41d6d5e319f1987c7e66dd13b",
+      "bytes": 49157
+    },
+    {
+      "path": "data/22_prefix_sum_scan.json",
+      "kind": "raw_export",
+      "experiment_id": "22_prefix_sum_scan",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 20,
+      "cases": 4,
+      "scratch_mib": 32,
+      "sha256": "c351314f02c479125e2ef56e1941019b7c4aeb73bbfa8554a5b0fa74e86d8d26",
+      "bytes": 22954
+    },
+    {
+      "path": "data/23_histogram_atomic_contention.json",
+      "kind": "raw_export",
+      "experiment_id": "23_histogram_atomic_contention",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 30,
+      "cases": 6,
+      "scratch_mib": 32,
+      "sha256": "0b0e06cafc4b110cdf9f3aff537aa33f23bad7595e4ab76a7355da9afd4d788d",
+      "bytes": 35582
+    },
+    {
+      "path": "data/24_stream_compaction.json",
+      "kind": "raw_export",
+      "experiment_id": "24_stream_compaction",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 50,
+      "cases": 10,
+      "scratch_mib": 32,
+      "sha256": "56c2335c74aee97cb2ba29d5ae15b6e3d342968ab4023f6d42222f731552240c",
+      "bytes": 60451
+    },
+    {
+      "path": "data/25_spatial_binning_clustered_culling_capstone.json",
+      "kind": "raw_export",
+      "experiment_id": "25_spatial_binning_clustered_culling_capstone",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 30,
+      "cases": 6,
+      "scratch_mib": 32,
+      "sha256": "41394190146dff8d686f244d2fd8c7592738482f4de972e06a9c3beebded749b",
+      "bytes": 37661
+    },
+    {
+      "path": "data/26_warp_level_coalescing_alignment.json",
+      "kind": "raw_export",
+      "experiment_id": "26_warp_level_coalescing_alignment",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 30,
+      "cases": 6,
+      "scratch_mib": 32,
+      "sha256": "0343e4968664b12f07bd1d218becdaea2795013edd19d6a13a97db3a79e695d2",
+      "bytes": 31717
+    },
+    {
+      "path": "data/27_cache_thrashing_random_vs_sequential.json",
+      "kind": "raw_export",
+      "experiment_id": "27_cache_thrashing_random_vs_sequential",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 15,
+      "cases": 3,
+      "scratch_mib": 32,
+      "sha256": "4aa328a34624ce43295ce4eef120de91cf3c2dd5d5665ad124f24811a0f2a24a",
+      "bytes": 12227
+    },
+    {
+      "path": "data/28_device_local_vs_host_visible_heap_placement.json",
+      "kind": "raw_export",
+      "experiment_id": "28_device_local_vs_host_visible_heap_placement",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 50,
+      "cases": 10,
+      "scratch_mib": 32,
+      "sha256": "62d00c37906ac968a34bbbcc4a4f75ce75da40dd70a2f2be81b63dc2b4513fba",
+      "bytes": 98675
+    },
+    {
+      "path": "data/29_shared_memory_bank_conflict_study.json",
+      "kind": "raw_export",
+      "experiment_id": "29_shared_memory_bank_conflict_study",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 35,
+      "cases": 7,
+      "scratch_mib": 32,
+      "sha256": "2c3021b4f2f2fe5bc8c9cdd5377bc9e11dfce91179f1c7f37f58a07833b2e0b6",
+      "bytes": 27730
+    },
+    {
+      "path": "data/30_subgroup_reduction_variants.json",
+      "kind": "raw_export",
+      "experiment_id": "30_subgroup_reduction_variants",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 20,
+      "cases": 4,
+      "scratch_mib": 32,
+      "sha256": "28925c0fb1e777432d4e7817f52bbd85701b6db4dbe7614f0057a635a1ffd1d9",
+      "bytes": 14056
+    },
+    {
+      "path": "data/31_subgroup_scan_variants.json",
+      "kind": "raw_export",
+      "experiment_id": "31_subgroup_scan_variants",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 30,
+      "cases": 6,
+      "scratch_mib": 32,
+      "sha256": "10caa49476378935ba15105f278717ac3367bc3454a753632c2e83dc71d9130a",
+      "bytes": 21957
+    },
+    {
+      "path": "data/32_subgroup_stream_compaction_variants.json",
+      "kind": "raw_export",
+      "experiment_id": "32_subgroup_stream_compaction_variants",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 50,
+      "cases": 10,
+      "scratch_mib": 32,
+      "sha256": "af4c3b692ceb986709762cc29ebd86ed08823b2abbfba17aca5368505f509e2f",
+      "bytes": 45430
+    },
+    {
+      "path": "data/33_two_dimensional_locality_transpose_study.json",
+      "kind": "raw_export",
+      "experiment_id": "33_two_dimensional_locality_transpose_study",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 20,
+      "cases": 4,
+      "scratch_mib": 32,
+      "sha256": "9d0d8e81280ba48f5dbd7351c7387e907d2bb61df23f01e363d34d07ef29ef4d",
+      "bytes": 14716
+    },
+    {
+      "path": "data/34_radix_sort_gpu.json",
+      "kind": "raw_export",
+      "experiment_id": "34_radix_sort_gpu",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 50,
+      "cases": 10,
+      "scratch_mib": 128,
+      "sha256": "7ec40ff123207ed779e44dca8399949f15e32239a605a53267ba22fd0245828d",
+      "bytes": 38781
+    },
+    {
+      "path": "data/35_occupancy_modeling.json",
+      "kind": "raw_export",
+      "experiment_id": "35_occupancy_modeling",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 60,
+      "cases": 12,
+      "scratch_mib": 64,
+      "sha256": "f60b6432c64772f2f52402e0c509457259f9e0a43e57cc3605cda4df34f8dc82",
+      "bytes": 68749
+    },
+    {
+      "path": "data/36_bvh_node_layout.json",
+      "kind": "raw_export",
+      "experiment_id": "36_bvh_node_layout",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 15,
+      "cases": 3,
+      "scratch_mib": 32,
+      "sha256": "bb5f0c0bddf21449f3c817b48bef159667771b814c062c4685a86213027fd87e",
+      "bytes": 11754
+    },
+    {
+      "path": "data/37_frame_to_frame_coherence.json",
+      "kind": "raw_export",
+      "experiment_id": "37_frame_to_frame_coherence",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 15,
+      "cases": 3,
+      "scratch_mib": 32,
+      "sha256": "8a4ef1e3b973e5ce9e4cb262646c7d10b33cb48457373616754c09c65c3ee9ee",
+      "bytes": 19200
+    },
+    {
+      "path": "data/38_frustum_vs_clustered_culling.json",
+      "kind": "raw_export",
+      "experiment_id": "38_frustum_vs_clustered_culling",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 60,
+      "cases": 12,
+      "scratch_mib": 32,
+      "sha256": "f21d49bc079c5d47af2fd68ed38d4c406cb78c0250dbe0724f8e5238a6259481",
+      "bytes": 62082
+    },
+    {
+      "path": "data/39_tiled_light_assignment.json",
+      "kind": "raw_export",
+      "experiment_id": "39_tiled_light_assignment",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 90,
+      "cases": 18,
+      "scratch_mib": 32,
+      "sha256": "45c65db4d96b7bbe6d24c51a4207f08a07d50aa5513b25f71b55ad900f01b1f8",
+      "bytes": 105495
+    },
+    {
+      "path": "data/40_persistent_threads_work_queues.json",
+      "kind": "raw_export",
+      "experiment_id": "40_persistent_threads_work_queues",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 60,
+      "cases": 12,
+      "scratch_mib": 32,
+      "sha256": "638ada13f4420594b4c579a5362919fd51b2545dd750540c525a0f7808d7240a",
+      "bytes": 62386
+    },
+    {
+      "path": "data/41_subgroup_operations_study.json",
+      "kind": "raw_export",
+      "experiment_id": "41_subgroup_operations_study",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 20,
+      "cases": 4,
+      "scratch_mib": 32,
+      "sha256": "e8be18839973dda780b916b257a7cce39c6b340f35f02f8c3cbf52cd4c473968",
+      "bytes": 20044
+    },
+    {
+      "path": "data/42_async_compute_overlap.json",
+      "kind": "raw_export",
+      "experiment_id": "42_async_compute_overlap",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 20,
+      "cases": 4,
+      "scratch_mib": 32,
+      "sha256": "aa1dec7062019e3821924b7f7c2c5aee40ea3ba47b1521300ef053104cae6537",
+      "bytes": 15963
+    },
+    {
+      "path": "data/43_ray_friendly_memory_layouts.json",
+      "kind": "raw_export",
+      "experiment_id": "43_ray_friendly_memory_layouts",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 20,
+      "cases": 4,
+      "scratch_mib": 32,
+      "sha256": "34849897c92dd7d78f6928587c591d1b667967049a57e80da8b3cb718bb9efa9",
+      "bytes": 15849
+    },
+    {
+      "path": "data/44_gpu_driven_pipeline_blocks.json",
+      "kind": "raw_export",
+      "experiment_id": "44_gpu_driven_pipeline_blocks",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 20,
+      "cases": 4,
+      "scratch_mib": 32,
+      "sha256": "212aabfaea2cde55bd51b3c1306d30778cd8d1cf88737c4d3c6d16cbef5278dc",
+      "bytes": 19584
+    },
+    {
+      "path": "data/45_cross_gpu_reproducibility.json",
+      "kind": "raw_export",
+      "experiment_id": "45_cross_gpu_reproducibility",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "rows": 30,
+      "cases": 6,
+      "scratch_mib": 32,
+      "sha256": "56f0b503a3fa101c3ec229a7ad75c6843ad29ed2a4a00d35f19c1b90c4906ac4",
+      "bytes": 23262
+    },
+    {
+      "path": "data/46_dependent_load_latency.json",
+      "kind": "raw_export",
+      "experiment_id": "46_dependent_load_latency",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 100,
+      "cases": 20,
+      "scratch_mib": 32,
+      "sha256": "7677f009951d06c8e4422c0bc003ba4e03158070f255407f0480cb1cca348043",
+      "bytes": 131205
+    },
+    {
+      "path": "data/47_block_reorder_factorial.json",
+      "kind": "raw_export",
+      "experiment_id": "47_block_reorder_factorial",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 560,
+      "cases": 112,
+      "scratch_mib": 128,
+      "sha256": "f60f6f6fd570def8014fa0dd8d1fbe0a7ee2c6ce6ecdae5e4efa6bcd4aa765e0",
+      "bytes": 1045013
+    },
+    {
+      "path": "data/48_buffer_vs_image_representation.json",
+      "kind": "raw_export",
+      "experiment_id": "48_buffer_vs_image_representation",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "rows": 200,
+      "cases": 40,
+      "scratch_mib": 128,
+      "sha256": "dd20744a7c182d4e35af2106a0a6aebeb8924f00b78740e3a5013f30538d78ed",
+      "bytes": 222005
+    },
+    {
+      "path": "data/summary.csv",
+      "kind": "case_medians",
+      "cases": 1227,
+      "sha256": "ba9fab015e59e5e69ffc392fe54cf2e8f4d76095c1b97276e2aa9d11ee473cb7",
+      "bytes": 305103
+    },
+    {
+      "path": "charts/aos_vs_soa_gpu_ms_vs_size.png",
+      "kind": "figure",
+      "experiment_id": "06_aos_vs_soa",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "91180082384b9c69358fd576f597ab84241c70dca22ce3f5727c7e15f3731824",
+      "bytes": 65788
+    },
+    {
+      "path": "charts/async_compute_overlap_ms.png",
+      "kind": "figure",
+      "experiment_id": "42_async_compute_overlap",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "35839c470d97e6494b32054b724f7f6a3aceb9957a2541f5a623c638a3fc85c5",
+      "bytes": 66810
+    },
+    {
+      "path": "charts/bank_conflict_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "29_shared_memory_bank_conflict_study",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "e003a23b3ccd6c9461908a498ea879344fff0f499cb7e055d74fa24ef361bb9f",
+      "bytes": 55634
+    },
+    {
+      "path": "charts/barrier_synchronization_cost_median_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "20_barrier_synchronization_cost",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "9d71790c2d49e34a35a04f7615a456e5829751c13f662362269bcf7b62c758b0",
+      "bytes": 85366
+    },
+    {
+      "path": "charts/block_reorder_factorial_effects_by_width.png",
+      "kind": "figure",
+      "experiment_id": "47_block_reorder_factorial",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "63e059ef7007165886fb197da60d1132cc64c883088637e1244be011ae0e7b53",
+      "bytes": 144440
+    },
+    {
+      "path": "charts/buffer_vs_image_representation_ratios_neighborhood.png",
+      "kind": "figure",
+      "experiment_id": "48_buffer_vs_image_representation",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "248531ec1209186d14651f64e9e591ee3aed5662557493b5a7770b3207059e30",
+      "bytes": 80096
+    },
+    {
+      "path": "charts/coalesced_vs_strided_median_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "11_coalesced_vs_strided",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "eb9e4c778c7e9e556de32c1117c6d9fd4efef33ac9e8234b7a44d752ecfdcfc2",
+      "bytes": 56887
+    },
+    {
+      "path": "charts/cross_gpu_reproducibility_ms.png",
+      "kind": "figure",
+      "experiment_id": "45_cross_gpu_reproducibility",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "14766f5f8fd4a5a12fcfd6d659f2e4a59f8f8f461d971a90d105d1b796027f33",
+      "bytes": 75842
+    },
+    {
+      "path": "charts/dependent_load_latency_ns_per_load_vs_size.png",
+      "kind": "figure",
+      "experiment_id": "46_dependent_load_latency",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "71e7221df11dade8e653595e00d149da9797511cb4a291df495b6dd91de23260",
+      "bytes": 115491
+    },
+    {
+      "path": "charts/dispatch_basics_time_throughput.png",
+      "kind": "figure",
+      "experiment_id": "01_dispatch_basics",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "121b3c37e966ecfeecf22b4b4510e68341da35cf18fdf2fe697207986372d3f5",
+      "bytes": 255360
+    },
+    {
+      "path": "charts/frame_to_frame_coherence_ms.png",
+      "kind": "figure",
+      "experiment_id": "37_frame_to_frame_coherence",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "7d483eb498f6da46345781f877f6570d71495c8cd959b6e592f3f2bb7d0e4559",
+      "bytes": 44629
+    },
+    {
+      "path": "charts/gather_access_pattern_median_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "12_gather_access_pattern",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "787099ec83968cbed5b4268e16e3a367451ec323e15138792c84d806a7fad1bb",
+      "bytes": 52032
+    },
+    {
+      "path": "charts/heap_placement_reuse_amortization.png",
+      "kind": "figure",
+      "experiment_id": "28_device_local_vs_host_visible_heap_placement",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "66e87b5eb8255be5a9375eb52884363b42fe5b550dd4869b4aeabb3f31942503",
+      "bytes": 66773
+    },
+    {
+      "path": "charts/histogram_atomic_contention_median_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "23_histogram_atomic_contention",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "f7aea523f375fee8b9628a0c355b04a5b0d4e07f7ed711bffc966f951a441998",
+      "bytes": 37705
+    },
+    {
+      "path": "charts/local_size_sweep_gpu_ms_vs_local_size.png",
+      "kind": "figure",
+      "experiment_id": "02_local_size_sweep",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "4ae5d2ac16559b2e40b76ccbcd95ef6c840cafa94e135e1103ae4a3878ac2d8e",
+      "bytes": 186794
+    },
+    {
+      "path": "charts/occupancy_modeling_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "35_occupancy_modeling",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "d44c390766bbb86c13145ef7a87cc1e58b615830f9bb9e2b2c65fbda550bcb53",
+      "bytes": 116513
+    },
+    {
+      "path": "charts/parallel_reduction_median_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "21_parallel_reduction",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "911218ce2024f7044559c6f37a13bbc112c494b345600457d1e802d0720f7d1b",
+      "bytes": 73311
+    },
+    {
+      "path": "charts/persistent_threads_work_queues_ms.png",
+      "kind": "figure",
+      "experiment_id": "40_persistent_threads_work_queues",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "b1b811b37a14a705f3c75c829f4a82d5454d629c996fc387084e71c865b3fc5f",
+      "bytes": 108461
+    },
+    {
+      "path": "charts/radix_sort_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "34_radix_sort_gpu",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "6bf9e02f77c6fc59c2fca71de110c539fd34c55c7bc59f8a2ab3d814a9f44573",
+      "bytes": 66986
+    },
+    {
+      "path": "charts/read_reuse_cache_locality_median_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "14_read_reuse_cache_locality",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "b481a361645b639ff67bfcd38cb2cb599c8dd497984045c715feb4dd419437fc",
+      "bytes": 54351
+    },
+    {
+      "path": "charts/register_pressure_proxy_median_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "18_register_pressure_proxy",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "64ff971b7697558f541507930ef5e05c7cf43c3b6e58a1013364f95f32c378f9",
+      "bytes": 34416
+    },
+    {
+      "path": "charts/scalar_type_width_sweep_error_vs_fp32.png",
+      "kind": "figure",
+      "experiment_id": "10_scalar_type_width_sweep",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "081570d35a879fd476531d84aad0b1a7617634afa155e9efa5257535cecea91b",
+      "bytes": 60072
+    },
+    {
+      "path": "charts/shared_memory_tiling_median_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "16_shared_memory_tiling",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "df615fc283bd94ac102d92c2bb984bb4e2ffaccd1ac6ce76765eb22efd0cf42e",
+      "bytes": 56914
+    },
+    {
+      "path": "charts/std430_std140_packed_layout_footprint.png",
+      "kind": "figure",
+      "experiment_id": "08_std430_std140_packed",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "8c64981c83506e46f0454f641df4429a02e1684eac826e23816bc24f03118bf2",
+      "bytes": 62978
+    },
+    {
+      "path": "charts/stream_compaction_median_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "24_stream_compaction",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "c7a8a9afa3d1aef536aa921c70ecb354431460329d7c18c86a3d1783fc1ad3e6",
+      "bytes": 37513
+    },
+    {
+      "path": "charts/subgroup_scan_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "31_subgroup_scan_variants",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "cacfef3c6c1d27da7bb5d6a8b583569f148321f468db68231888994db7097fc9",
+      "bytes": 59480
+    },
+    {
+      "path": "charts/tiled_light_assignment_ms.png",
+      "kind": "figure",
+      "experiment_id": "39_tiled_light_assignment",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "9ac3facc494d1af18da2a4479399e471392d574d927367fa9208c1258663ec87",
+      "bytes": 99071
+    },
+    {
+      "path": "charts/transpose_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "33_two_dimensional_locality_transpose_study",
+      "measurement_revision": "2026-11-08-remaining-review-fixes",
+      "sha256": "6d1922cdbebe8eeb6e6325b7df9e8ab96954b9a531db6c400aba23815cc1a76f",
+      "bytes": 48968
+    },
+    {
+      "path": "charts/warp_level_coalescing_alignment_median_gpu_ms.png",
+      "kind": "figure",
+      "experiment_id": "26_warp_level_coalescing_alignment",
+      "measurement_revision": "2026-12-12-benchmark-integrity",
+      "sha256": "6df7e67eead75e23c641dbb61a574f3a9706ad2af3059d26400cd424e7dfa5af",
+      "bytes": 59505
+    },
+    {
+      "path": "charts/aos_vs_soa_gpu_ms_vs_size.webp",
+      "kind": "homepage_preview",
+      "experiment_id": "06_aos_vs_soa",
+      "source": "charts/aos_vs_soa_gpu_ms_vs_size.png",
+      "sha256": "2eec0fd6f49852635ac94faf3d364ebd9b06a457997d2b0f0df085114f2acad6",
+      "bytes": 21492
+    }
+  ]
+}
