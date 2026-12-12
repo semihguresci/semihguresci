@@ -447,6 +447,7 @@ export async function createLightVolume(canvas, options = {}) {
     viewSteps: 0,
     lightSteps: 0,
     scale: 1,
+    pendingScale: null,
     canvasWidth: canvas.width,
     canvasHeight: canvas.height,
     width: 0,
@@ -510,6 +511,7 @@ export async function createLightVolume(canvas, options = {}) {
     state.viewSteps = preset.viewSteps;
     state.lightSteps = preset.lightSteps;
     state.scale = preset.scale;
+    state.pendingScale = null;
     state.adaptive = preset.adaptive;
     state.samples = [];
     allocate();
@@ -524,10 +526,9 @@ export async function createLightVolume(canvas, options = {}) {
     let next = state.scale;
     if (mean > limits.budgetMs) next = Math.max(limits.scaleMin, next - SCALE_STEP);
     else if (mean < limits.budgetMs * 0.6) next = Math.min(limits.scaleMax, next + SCALE_STEP);
-    if (next !== state.scale) {
-      state.scale = next;
-      allocate();
-    }
+    // Timing arrives asynchronously, sometimes just after the user pauses.
+    // Keep the displayed frame's resolution until the next moving frame.
+    if (next !== state.scale) state.pendingScale = next;
   }
 
   function readTiming(scene) {
@@ -584,7 +585,13 @@ export async function createLightVolume(canvas, options = {}) {
       state.previousDirections = null;
       state.samples.length = 0;
       state.gpuMs = null;
+      state.pendingScale = null;
       lastTime = time;
+    }
+    if (time > lastTime && state.pendingScale !== null) {
+      state.scale = state.pendingScale;
+      state.pendingScale = null;
+      allocate();
     }
     if (scene === 'flow') {
       uniforms[12] = compact.matches ? 1 : 0;
