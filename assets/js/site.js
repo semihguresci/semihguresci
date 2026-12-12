@@ -10,10 +10,10 @@
   const toggle = document.getElementById('nav-toggle');
   const panel = document.getElementById('mobile-nav');
   const setOpen = open => {
+    if (!open && panel?.contains(document.activeElement)) toggle?.focus({ preventScroll: true });
     toggle?.setAttribute('aria-expanded', String(open));
     toggle?.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
     panel?.classList.toggle('is-open', open);
-    panel?.setAttribute('aria-hidden', String(!open));
   };
   toggle?.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'));
   panel?.querySelectorAll('a').forEach(link => link.addEventListener('click', () => setOpen(false)));

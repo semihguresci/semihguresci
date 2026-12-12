@@ -1,8 +1,13 @@
 <!DOCTYPE html>
 <html lang="{{ site.lang }}" class="no-js">
   {% include head.html %}
-  <body{% if page.url == '/' %} class="home"{% endif %} data-volume data-state="loading">
+  <body{% if page.url == '/' %} class="home"{% endif %} data-volume data-scene="flow" data-state="loading">
     <div class="volume-background" data-volume-stage aria-hidden="true">
+      <picture data-flow-still>
+        <source media="(max-width: 900px)" srcset="{{ '/assets/images/flow-mobile.webp' | relative_url }}" />
+        <img class="volume-background__still" src="{{ '/assets/images/flow-fallback.webp' | relative_url }}" width="1600" height="900" alt="" decoding="async" />
+      </picture>
+      <img class="volume-background__still" data-aurora-still src="{{ '/assets/images/aurora-fallback.webp' | relative_url }}?v=20261126-polar-sky" width="1600" height="900" alt="" decoding="async" />
       <img class="volume-background__still" data-volume-still src="{{ '/assets/images/dust-volume-fallback.webp' | relative_url }}?v=20261114-two-spotlights" width="1600" height="900" alt="" decoding="async" />
       <canvas class="volume-background__canvas" data-volume-canvas width="1600" height="900" hidden></canvas>
     </div>

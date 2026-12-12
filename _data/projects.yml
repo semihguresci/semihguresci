@@ -1,5 +1,5 @@
 - title: "Vulkan Scene Renderer"
-  description: "C++23 / Vulkan 1.4 renderer with rasterization, path tracing, native ray tracing, georeferenced IFC review, and synchronized sensor capture."
+  description: "C++23 and Vulkan 1.4 renderer for digital twins and physical AI, with IFC model inspection, robot telemetry replay and calibrated sensor capture."
   link: "https://github.com/semihguresci/VulkanSceneRenderer"
   cta: "View source"
 

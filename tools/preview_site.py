@@ -1053,6 +1053,15 @@ def build_preview(source_root: Path, output_root: Path) -> None:
     config = parse_config((source_root / "_config.yml").read_text(encoding="utf-8"))
     projects = parse_mapping_list((source_root / "_data" / "projects.yml").read_text(encoding="utf-8"))
     posts = load_posts(source_root, int(config.get("reading_wpm", 220)))
+    # Give the sitemap the same page metadata and routes as the HTML build.
+    routes = {"index.html": "/", "blog/index.html": "/blog/", "cv/index.html": "/cv/"}
+    for path in sorted(source_root.glob("*.html")):
+        if path.name != "index.html":
+            routes[path.name] = "/404.html" if path.name == "404.html" else f"/{path.stem}/"
+    pages = [
+        {**read_front_matter(source_root / path)[0], "url": url}
+        for path, url in routes.items() if (source_root / path).exists()
+    ]
 
     site = {
         **config,
@@ -1061,6 +1070,7 @@ def build_preview(source_root: Path, output_root: Path) -> None:
             "projects": projects,
         },
         "posts": posts,
+        "pages": pages,
     }
 
     engine = TemplateEngine(source_root, site)
@@ -1070,38 +1080,14 @@ def build_preview(source_root: Path, output_root: Path) -> None:
     copy_static_files(source_root, output_root)
     write_output(output_root / ".nojekyll", "")
 
-    home_html = render_page(engine, source_root / "index.html", {"url": "/"})
-    blog_html = render_page(engine, source_root / "blog" / "index.html", {"url": "/blog/"})
-
-    write_output(output_root / "index.html", home_html)
-    write_output(output_root / "blog" / "index.html", blog_html)
-
-    cv_path = source_root / "cv" / "index.html"
-    if cv_path.exists():
-        cv_html = render_page(engine, cv_path, {"url": "/cv/"})
-        write_output(output_root / "cv" / "index.html", cv_html)
-
-    extra_templates = [
-        ("robots.txt", "/robots.txt"),
-        ("sitemap.xml", "/sitemap.xml"),
-        ("feed.xml", "/feed.xml"),
-    ]
-
-    for page_path in sorted(source_root.glob("*.html")):
-        if page_path.name == "index.html":
-            continue
-        extra_templates.append((page_path.name, f"/{page_path.stem}/"))
-
-    for relative_path, page_url in extra_templates:
+    for filename in ("robots.txt", "sitemap.xml", "feed.xml"):
+        routes[filename] = "/" + filename
+    for relative_path, page_url in routes.items():
         source_path = source_root / relative_path
         if source_path.exists():
-            extra_html = render_page(engine, source_path, {"url": page_url})
-            if relative_path == "404.html":
-                write_output(output_root / relative_path, extra_html)
-            elif relative_path.endswith(".html"):
-                write_output(output_root / Path(relative_path).stem / "index.html", extra_html)
-            else:
-                write_output(output_root / relative_path, extra_html)
+            content = render_page(engine, source_path, {"url": page_url})
+            destination = output_root / page_url.lstrip("/")
+            write_output(destination / "index.html" if page_url.endswith("/") else destination, content)
 
     for post in posts:
         post_html = render_post(engine, post)

@@ -1,11 +1,11 @@
 title: Semih Güreşçi
 email: semih.guresci@gmail.com
-description: Graphics and GPU engineer building real-time rendering systems in C++ and Vulkan, from mobile XR to desktop graphics.
+description: Semih Güreşçi’s portfolio of real-time Vulkan rendering, mobile XR, GPU benchmarks and simulation tools for digital twins and physical AI.
 lang: en
 author_name: Semih Güreşçi
 job_title: GPU Rendering and Performance Engineer
-seo_image: /assets/images/og-card.jpg
-seo_image_alt: "Light through dust, rendered in WebGPU"
+seo_image: /assets/images/flow-fallback.webp
+seo_image_alt: "Blue and amber vortices in Semih Güreşçi’s WebGPU simulation of flow around a cylinder"
 social_github: https://github.com/semihguresci
 social_linkedin: https://www.linkedin.com/in/semihguresci/
 baseurl: ""

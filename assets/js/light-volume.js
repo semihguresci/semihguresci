@@ -1,4 +1,8 @@
-// Light through dust: a single-scattering volume lit by two spotlights, rendered with WebGPU.
+import { auroraShader } from './aurora.js?v=20261126-polar-sky';
+import { createFlow } from './flow.js?v=20261212';
+
+// The scenes share a canvas, a frame clock, and the tone-mapping pass.
+// Light through dust is a single-scattering volume lit by two spotlights.
 // Density is a baked 3D value-noise volume inside an analytic ellipsoid envelope. Each frame adds
 // one jittered estimate per pixel to a running average that restarts when the light moves.
 // MODEL is shared with tools/render_dust_reference.py, which renders the static fallback image.
@@ -54,6 +58,7 @@ const FRAME_INTERVAL_MS = 14;
 const HISTORY = 120;
 const POINTER_RESPONSE = 18;
 const IDLE_RESPONSE = 4;
+const SCENES = ['flow', 'aurora', 'dust'];
 
 const DESKTOP_LIMITS = { canvasPixels: MAX_CANVAS_PIXELS, frameMs: FRAME_INTERVAL_MS, budgetMs: GPU_BUDGET_MS, scaleMin: SCALE_MIN, scaleMax: SCALE_MAX, auto: QUALITY.auto };
 // Phones and touch screens: smaller canvas and trace, fewer steps, 30 fps.
@@ -334,6 +339,7 @@ async function checkShader(module, label) {
 
 export async function createLightVolume(canvas, options = {}) {
   const limits = options.limits ?? DESKTOP_LIMITS;
+  const compact = window.matchMedia('(max-width: 900px)');
   if (!navigator.gpu) throw new Error('WebGPU is not available');
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) throw new Error('no WebGPU adapter');
@@ -345,8 +351,12 @@ export async function createLightVolume(canvas, options = {}) {
 
   const renderModule = device.createShaderModule({ label: 'light volume render', code: renderShader() });
   const bakeModule = device.createShaderModule({ label: 'light volume bake', code: bakeShader() });
-  await checkShader(renderModule, 'render');
-  await checkShader(bakeModule, 'bake');
+  const auroraModule = device.createShaderModule({ label: 'northern lights', code: auroraShader });
+  await Promise.all([
+    checkShader(renderModule, 'render'),
+    checkShader(bakeModule, 'bake'),
+    checkShader(auroraModule, 'aurora')
+  ]);
 
   let failed = false;
   let disposed = false;
@@ -399,25 +409,31 @@ export async function createLightVolume(canvas, options = {}) {
     ]
   });
   const renderPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [renderLayout] });
-  const tracePipeline = await device.createRenderPipelineAsync({
-    label: 'trace and accumulate',
-    layout: renderPipelineLayout,
-    vertex: { module: renderModule, entryPoint: 'fullscreen' },
-    fragment: { module: renderModule, entryPoint: 'trace', targets: [{ format: 'rgba16float' }] },
-    primitive: { topology: 'triangle-list' }
-  });
-  const presentPipeline = await device.createRenderPipelineAsync({
-    label: 'present',
-    layout: renderPipelineLayout,
-    vertex: { module: renderModule, entryPoint: 'fullscreen' },
-    fragment: { module: renderModule, entryPoint: 'present', targets: [{ format }] },
-    primitive: { topology: 'triangle-list' }
-  });
+  function makePipeline(module, entryPoint, targetFormat) {
+    return device.createRenderPipelineAsync({
+      label: entryPoint,
+      layout: renderPipelineLayout,
+      vertex: { module, entryPoint: 'fullscreen' },
+      fragment: { module, entryPoint, targets: [{ format: targetFormat }] }
+    });
+  }
+  const [dustPipeline, skyPipeline, presentPipeline] = await Promise.all([
+    makePipeline(renderModule, 'trace', 'rgba16float'),
+    makePipeline(auroraModule, 'nightSky', 'rgba16float'),
+    makePipeline(renderModule, 'present', format)
+  ]);
 
   const repeatSampler = device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat', magFilter: 'linear', minFilter: 'linear' });
   const clampSampler = device.createSampler({ addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', magFilter: 'linear', minFilter: 'linear' });
   const uniforms = new Float32Array(36);
+  uniforms.set([...MODEL.camera, MODEL.fovTan], 4);
+  uniforms.set([...MODEL.lightPosition, MODEL.lightIntensity], 8);
+  uniforms[15] = MODEL.cosInner;
+  uniforms.set([...MODEL.lightColor, MODEL.cosOuter], 16);
+  uniforms.set(MODEL.ambient, 20);
+  uniforms.set([MODEL.sigmaA, MODEL.sigmaS, MODEL.g, MODEL.exposure], 24);
   const uniformBuffer = device.createBuffer({ label: 'frame parameters', size: uniforms.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const flow = await createFlow(device, uniformBuffer, clampSampler);
   const timing = timed ? {
     set: device.createQuerySet({ type: 'timestamp', count: 2 }),
     resolve: device.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
@@ -426,6 +442,7 @@ export async function createLightVolume(canvas, options = {}) {
   } : null;
 
   const state = {
+    scene: null,
     quality: QUALITY[options.quality] ? options.quality : 'auto',
     viewSteps: 0,
     lightSteps: 0,
@@ -513,13 +530,13 @@ export async function createLightVolume(canvas, options = {}) {
     }
   }
 
-  function readTiming() {
+  function readTiming(scene) {
     timing.busy = true;
     timing.read.mapAsync(GPUMapMode.READ).then(() => {
       const [begin, end] = new BigUint64Array(timing.read.getMappedRange().slice(0));
       timing.read.unmap();
       const ms = Number(end - begin) / 1e6;
-      if (Number.isFinite(ms) && ms >= 0) {
+      if (scene === state.scene && Number.isFinite(ms) && ms >= 0) {
         state.gpuMs = ms;
         options.onTiming?.(ms);
         adapt(ms);
@@ -538,25 +555,7 @@ export async function createLightVolume(canvas, options = {}) {
     return [dx * inverse, dy * inverse, dz * inverse];
   }
 
-  function writeUniforms(time, [left, right], blend) {
-    const camera = MODEL.camera;
-    const light = MODEL.lightPosition;
-    const color = MODEL.lightColor;
-    const ambient = MODEL.ambient;
-    uniforms.set([state.width, state.height, state.frameIndex, blend], 0);
-    uniforms.set([camera[0], camera[1], camera[2], MODEL.fovTan], 4);
-    uniforms.set([light[0], light[1], light[2], MODEL.lightIntensity], 8);
-    uniforms.set([left[0], left[1], left[2], MODEL.cosInner], 12);
-    uniforms.set([color[0], color[1], color[2], MODEL.cosOuter], 16);
-    uniforms.set([ambient[0], ambient[1], ambient[2], time], 20);
-    uniforms.set([MODEL.sigmaA, MODEL.sigmaS, MODEL.g, MODEL.exposure], 24);
-    uniforms.set([state.viewSteps, state.lightSteps, state.canvasWidth, state.canvasHeight], 28);
-    uniforms.set(right, 32);
-    device.queue.writeBuffer(uniformBuffer, 0, uniforms);
-  }
-
-  function frame(time, aimX, aimY) {
-    if (failed || disposed || state.busy) return;
+  function updateSpotlights(aimX, aimY) {
     const directions = [
       lightDirection(MODEL.lightPosition, aimX, aimY),
       lightDirection(MODEL.secondLightPosition, aimX, aimY)
@@ -569,19 +568,52 @@ export async function createLightVolume(canvas, options = {}) {
       state.accumulated = 0;
     }
     state.previousDirections = directions;
-    const count = Math.min(state.accumulated + 1, ACCUMULATION_LIMIT);
-    state.accumulated = count;
-    writeUniforms(time, directions, 1 / count);
+    state.accumulated = Math.min(state.accumulated + 1, ACCUMULATION_LIMIT);
+
+    const [left, right] = directions;
+    uniforms.set(left, 12);
+    uniforms.set(right, 32);
+  }
+
+  let lastTime = 0;
+  function frame(time, aimX, aimY, scene = 'dust') {
+    if (failed || disposed || state.busy) return;
+    if (scene !== state.scene) {
+      state.scene = scene;
+      state.accumulated = 0;
+      state.previousDirections = null;
+      state.samples.length = 0;
+      state.gpuMs = null;
+      lastTime = time;
+    }
+    if (scene === 'flow') {
+      uniforms[12] = compact.matches ? 1 : 0;
+    } else if (scene === 'aurora') {
+      uniforms[12] = aimX / MODEL.ellipsoid[0];
+      uniforms[13] = aimY / MODEL.ellipsoid[1];
+    } else {
+      updateSpotlights(aimX, aimY);
+    }
+    uniforms.set([state.width, state.height, state.frameIndex, 1 / Math.max(1, state.accumulated)], 0);
+    uniforms[23] = time;
+    uniforms.set([state.viewSteps, state.lightSteps, state.canvasWidth, state.canvasHeight], 28);
+    device.queue.writeBuffer(uniformBuffer, 0, uniforms);
 
     const p = state.frameIndex & 1;
     const timestamps = Boolean(timing) && !timing.busy;
     const encoder = device.createCommandEncoder();
+    const simulating = scene === 'flow';
+    if (simulating) {
+      flow.simulate(encoder, Math.max(0, time - lastTime),
+        timestamps ? { querySet: timing.set, beginningOfPassWriteIndex: 0 } : undefined);
+    }
+    lastTime = time;
     const trace = encoder.beginRenderPass({
       colorAttachments: [{ view: state.targets[p].createView(), clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
-      timestampWrites: timestamps ? { querySet: timing.set, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } : undefined
+      timestampWrites: timestamps ? { querySet: timing.set, beginningOfPassWriteIndex: simulating ? undefined : 0, endOfPassWriteIndex: 1 } : undefined
     });
-    trace.setPipeline(tracePipeline);
-    trace.setBindGroup(0, state.traceGroups[p]);
+    trace.setPipeline(simulating ? flow.display : scene === 'aurora' ? skyPipeline : dustPipeline);
+    trace.setBindGroup(0, simulating ? flow.group : state.traceGroups[p]);
     trace.draw(3);
     trace.end();
     if (timestamps) {
@@ -605,7 +637,7 @@ export async function createLightVolume(canvas, options = {}) {
     }, () => {
       state.busy = false;
     });
-    if (timestamps) readTiming();
+    if (timestamps) readTiming(scene);
   }
 
   async function readLinear() {
@@ -644,6 +676,7 @@ export async function createLightVolume(canvas, options = {}) {
     disposed = true;
     try {
       for (const target of state.targets) target.destroy();
+      flow.dispose();
       volume.destroy();
       uniformBuffer.destroy();
       if (timing) {
@@ -661,6 +694,7 @@ export async function createLightVolume(canvas, options = {}) {
   setQuality(state.quality);
 
   return {
+    get scene() { return state.scene; },
     get info() {
       return {
         timing: timed,
@@ -693,7 +727,6 @@ function wander(time) {
 function boot(host) {
   const stage = host.querySelector('[data-volume-stage]');
   const canvas = stage.querySelector('[data-volume-canvas]');
-  const still = stage.querySelector('[data-volume-still]');
   const pause = host.querySelector('[data-pause]');
   const pauseHeader = pause.parentElement;
   const pauseNext = pause.nextElementSibling;
@@ -701,7 +734,10 @@ function boot(host) {
   const limits = constrained ? CONSTRAINED_LIMITS : DESKTOP_LIMITS;
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const pauseKey = 'site-volume-paused';
-  let userPaused = savedPause();
+  const sceneKey = 'site-background-scene';
+  let userPaused = savedSetting(pauseKey) === 'true';
+  const initialScene = savedSetting(sceneKey);
+  host.dataset.scene = SCENES.includes(initialScene) ? initialScene : 'flow';
   let heroListeners;
   let status = null;
   let quality = null;
@@ -724,16 +760,29 @@ function boot(host) {
     canvasHeight: 0
   };
 
-  function savedPause() {
+  function savedSetting(key) {
     try {
-      return sessionStorage.getItem(pauseKey) === 'true';
+      return sessionStorage.getItem(key);
     } catch {
-      return false;
+      return null;
     }
   }
 
+  function saveSetting(key, value) {
+    try {
+      sessionStorage.setItem(key, value);
+    } catch {
+      // The controls still work for this page when tab storage is unavailable.
+    }
+  }
+
+  function drawScene() {
+    session.renderer.frame(session.time, session.aim.x, session.aim.y, host.dataset.scene);
+  }
+
   function requestFrame() {
-    if (!session.paused && !session.raf && session.renderer && !document.hidden) {
+    const needsFrame = !session.paused || session.renderer?.scene !== host.dataset.scene;
+    if (needsFrame && !session.raf && session.renderer && !document.hidden) {
       session.raf = requestAnimationFrame(tick);
     }
   }
@@ -806,6 +855,7 @@ function boot(host) {
     if (value) {
       cancelAnimationFrame(session.raf);
       session.raf = 0;
+      requestFrame();
       return;
     }
 
@@ -818,9 +868,17 @@ function boot(host) {
   function tick(now) {
     session.raf = 0;
     const renderer = session.renderer;
-    if (!renderer || session.paused || document.hidden) return;
+    if (!renderer || document.hidden) return;
     if ((session.drawn && now - session.drawn < limits.frameMs) || renderer.busy()) {
       requestFrame();
+      return;
+    }
+    // Selecting another scene while paused presents it once at the frozen time.
+    if (session.paused) {
+      if (renderer.scene !== host.dataset.scene) {
+        drawScene();
+        readout(now);
+      }
       return;
     }
     const dt = session.last ? Math.min((now - session.last) / 1000, 0.1) : 0;
@@ -836,7 +894,7 @@ function boot(host) {
     const ease = 1 - Math.exp(-dt * response);
     session.aim.x += (target.x - session.aim.x) * ease;
     session.aim.y += (target.y - session.aim.y) * ease;
-    renderer.frame(session.time, session.aim.x, session.aim.y);
+    drawScene();
     readout(now);
     requestFrame();
   }
@@ -888,6 +946,18 @@ function boot(host) {
 
     heroListeners = new AbortController();
     const options = { signal: heroListeners.signal };
+    const sceneSelect = hero.querySelector('select[data-scene]');
+    if (sceneSelect) {
+      sceneSelect.value = host.dataset.scene;
+      sceneSelect.disabled = false;
+      sceneSelect.addEventListener('change', () => {
+        host.dataset.scene = sceneSelect.value;
+        saveSetting(sceneKey, sceneSelect.value);
+        session.history.length = 0;
+        session.lastHud = -Infinity;
+        requestFrame();
+      }, options);
+    }
     if (quality) {
       quality.value = renderQuality;
       quality.disabled = !session.renderer;
@@ -912,7 +982,6 @@ function boot(host) {
     }
     session.renderer = null;
     canvas.hidden = true;
-    still.hidden = false;
     host.dataset.state = 'static';
     host.dataset.mode = 'static';
     updateStatus();
@@ -938,9 +1007,8 @@ function boot(host) {
       }
       session.renderer = renderer;
       sizeCanvas();
-      renderer.frame(session.time, session.aim.x, session.aim.y);
+      drawScene();
       canvas.hidden = false;
-      still.hidden = true;
       host.dataset.state = 'live';
       pause.disabled = false;
       if (quality) quality.disabled = false;
@@ -955,20 +1023,24 @@ function boot(host) {
 
   pause.addEventListener('click', () => {
     userPaused = !session.paused;
-    try {
-      sessionStorage.setItem(pauseKey, String(userPaused));
-    } catch {
-      // The pause control still works if browser storage is unavailable.
-    }
+    saveSetting(pauseKey, String(userPaused));
     setPaused(userPaused);
   });
   motion.addEventListener('change', event => {
     if (!session.failure) setPaused(event.matches || userPaused);
   });
   window.addEventListener('pageshow', event => {
-    if (!event.persisted || session.failure) return;
-    userPaused = savedPause();
-    setPaused(motion.matches || userPaused);
+    if (!event.persisted) return;
+    const savedScene = savedSetting(sceneKey);
+    if (SCENES.includes(savedScene)) {
+      host.dataset.scene = savedScene;
+      const sceneSelect = host.querySelector('select[data-scene]');
+      if (sceneSelect) sceneSelect.value = savedScene;
+    }
+    if (!session.failure) {
+      userPaused = savedSetting(pauseKey) === 'true';
+      setPaused(motion.matches || userPaused);
+    }
   });
   document.addEventListener('visibilitychange', () => {
     session.last = 0;

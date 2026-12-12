@@ -3,15 +3,15 @@ layout: null
 ---
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  {% assign public_pages = site.pages | where: "layout", "default" %}
+  {% for entry in public_pages %}
+  {% if entry.noindex != true %}
   <url>
-    <loc>{{ '/' | absolute_url | xml_escape }}</loc>
+    <loc>{{ entry.url | absolute_url | xml_escape }}</loc>
+    {% if entry.last_modified_at %}<lastmod>{{ entry.last_modified_at | date: "%Y-%m-%d" }}</lastmod>{% endif %}
   </url>
-  <url>
-    <loc>{{ '/blog/' | absolute_url | xml_escape }}</loc>
-  </url>
-  <url>
-    <loc>{{ '/cv/' | absolute_url | xml_escape }}</loc>
-  </url>
+  {% endif %}
+  {% endfor %}
   {% for post in site.posts %}
   {% if post.noindex != true %}
   <url>

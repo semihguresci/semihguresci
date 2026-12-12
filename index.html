@@ -1,28 +1,23 @@
 ---
 layout: default
-title: GPU rendering & performance engineer
-description: Semih Güreşçi is a GPU rendering and performance engineer in Luxembourg, building real-time Vulkan systems for mobile XR and desktop graphics.
+title: Vulkan rendering and GPU performance
+description: Semih Güreşçi, GPU engineer in Luxembourg. Explore Vulkan Scene Renderer for digital twins and physical AI, mobile XR optimizations and GPU benchmarks.
+last_modified_at: 2026-12-12
 ---
 
 <section class="hero" aria-labelledby="hero-title" data-volume-hero>
   <div class="container hero__inner">
     <div class="hero__copy">
       <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span>GPU rendering &amp; performance engineer · Luxembourg</p>
-      <h1 id="hero-title">Real-time rendering, tuned against the frame budget.</h1>
-      <p class="lead">I build Vulkan rendering systems for mobile XR and desktop graphics. Every optimization starts with a measured bottleneck and ends with a measured result.</p>
-      <ul class="tags" aria-label="Core technologies">
-        <li>Vulkan 1.4</li>
-        <li>C++23</li>
-        <li>WebGPU</li>
-        <li>GPU timestamps</li>
-        <li>Adreno · tile-based GPUs</li>
-      </ul>
+      <h1 id="hero-title">Real-time rendering for digital twins and physical AI.</h1>
+      <p class="lead">I build Vulkan renderers for mobile XR and simulation. My scene renderer lets you replay a robot’s route through a building and see what its sensors recorded.</p>
       <div class="actions">
-        <a class="btn btn--primary" href="#performance">See measured results <span aria-hidden="true">→</span></a>
-        <a class="btn btn--ghost" href="{{ '/cv/' | relative_url }}">Read the CV</a>
-        <a class="btn btn--linkedin" href="{{ site.social_linkedin }}" target="_blank" rel="noopener">LinkedIn profile <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new tab)</span></a>
+        <a class="btn btn--primary" href="#work">Explore the renderer <span aria-hidden="true">↓</span></a>
+        <a class="btn btn--ghost" href="{{ '/cv/' | relative_url }}">View CV</a>
       </div>
-      <p class="hero__hint">Dust drifts through both beams as you steer the spotlights with your pointer.</p>
+      <p class="hero__hint" data-scene-hint="flow">WebGPU · Blue and amber show opposite rotations.</p>
+      <p class="hero__hint" data-scene-hint="aurora">Northern lights ripple across the sky as your pointer shifts the curtains.</p>
+      <p class="hero__hint" data-scene-hint="dust">Dust drifts through both beams as you steer the spotlights with your pointer.</p>
     </div>
   </div>
 
@@ -36,10 +31,18 @@ description: Semih Güreşçi is a GPU rendering and performance engineer in Lux
             <line class="spark__budget" data-budget x1="0" x2="180" y1="30" y2="30"></line>
             <polyline class="spark__line" data-spark points=""></polyline>
           </svg>
-          <p class="hud__meta"><span data-hud="scale">—</span><span data-hud="size">—</span><span data-hud="steps">—</span><span data-hud="accum">—</span></p>
+          <p class="hud__meta"><span data-hud="scale">—</span><span data-hud="size">—</span><span data-hud="steps" data-scene-detail="dust">—</span><span data-hud="accum" data-scene-detail="dust">—</span></p>
         </div>
       </div>
       <div class="hero__controls">
+        <div class="hero__scene">
+          <label class="visually-hidden" for="demo-scene">Background scene</label>
+          <select id="demo-scene" class="select" data-scene>
+            <option value="flow" selected>CFD · Cylinder wake</option>
+            <option value="aurora">Northern lights</option>
+            <option value="dust">Spotlights</option>
+          </select>
+        </div>
         <label class="visually-hidden" for="demo-quality">Render quality</label>
         <select id="demo-quality" class="select" data-quality disabled>
           <option value="auto" selected>Auto quality</option>
@@ -47,7 +50,9 @@ description: Semih Güreşçi is a GPU rendering and performance engineer in Lux
           <option value="balanced">Balanced</option>
           <option value="ultra">Ultra</option>
         </select>
-        <span class="status" data-status aria-live="polite">Starting WebGPU</span>
+        <div class="hero__playback">
+          <span class="status" data-status aria-live="polite">Starting WebGPU</span>
+        </div>
       </div>
     </div>
   </div>
@@ -55,96 +60,72 @@ description: Semih Güreşçi is a GPU rendering and performance engineer in Lux
   <div class="hero__scrim" aria-hidden="true"></div>
 </section>
 
-<section class="section" id="performance" aria-labelledby="performance-title">
-  <div class="container">
-    <header class="section-head reveal">
-      <div class="section-head__title">
-        <p class="eyebrow">01 · Results</p>
-        <h2 id="performance-title">Measured results from rendering work</h2>
-      </div>
-      <p class="section-lead">Each figure is a before-and-after result from the work it describes.</p>
-    </header>
-
-    <div class="metrics">
-      <article class="metric">
-        <p class="metric__value"><span class="metric__total">+35%</span></p>
-        <h3 class="metric__label">Adreno GPU performance</h3>
-        <p class="metric__text">Vulkan multiview removed redundant per-eye draw calls for mobile XR rendering.</p>
-        <div class="bars" role="img" aria-label="Throughput normalized to baseline: 74 before, 100 after">
-          <div class="bar"><span>Before</span><i style="--value: 74%"></i></div>
-          <div class="bar bar--after"><span>After</span><i style="--value: 100%"></i></div>
-        </div>
-      </article>
-      <article class="metric">
-        <p class="metric__value"><span class="metric__total">−30%</span></p>
-        <h3 class="metric__label">Global memory bandwidth</h3>
-        <p class="metric__text">Tile-based rendering with Vulkan render passes and subpasses kept working data in on-chip memory.</p>
-        <div class="bars" role="img" aria-label="Bandwidth normalized to baseline: 100 before, 70 after">
-          <div class="bar"><span>Before</span><i style="--value: 100%"></i></div>
-          <div class="bar bar--after"><span>After</span><i style="--value: 70%"></i></div>
-        </div>
-      </article>
-      <article class="metric">
-        <p class="metric__value"><span class="metric__total">−50%</span></p>
-        <h3 class="metric__label">Sparse-volume rendering time</h3>
-        <p class="metric__text">Compute-driven volume path tracing with octree acceleration and empty-space skipping.</p>
-        <div class="bars" role="img" aria-label="Rendering time normalized to baseline: 100 before, 50 after">
-          <div class="bar"><span>Before</span><i style="--value: 100%"></i></div>
-          <div class="bar bar--after"><span>After</span><i style="--value: 50%"></i></div>
-        </div>
-      </article>
-      <article class="metric">
-        <p class="metric__value"><span class="metric__total">45</span></p>
-        <h3 class="metric__label">Vulkan compute experiments</h3>
-        <p class="metric__text">Layout, coalescing, cache locality, bandwidth, subgroups, and synchronization, written up as a nine-part series.</p>
-        <a class="link" href="{{ '/blog/gpu-memory-experiments-series/' | relative_url }}">Read the series <span aria-hidden="true">→</span></a>
-        <div class="cells" aria-hidden="true">
-          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-        </div>
-      </article>
-    </div>
-    <p class="metrics__note">Bars are normalized to each baseline. They show the reported change, not absolute performance.</p>
-  </div>
-</section>
-
 <section class="section" id="work" aria-labelledby="work-title">
   <div class="container">
-    <header class="section-head reveal">
+    <header class="section-head">
       <div class="section-head__title">
-        <p class="eyebrow">02 · Selected work</p>
-        <h2 id="work-title">Renderers, benchmarks, and experiments</h2>
+        <p class="eyebrow">01 · Featured project</p>
+        <h2 id="work-title">Vulkan Scene Renderer</h2>
       </div>
-      <p class="section-lead">Source code, write-ups, and measurements from the projects I build and benchmark.</p>
+      <p class="section-lead">My C++23 and Vulkan 1.4 renderer combines 3D scene inspection, robot simulation and sensor capture.</p>
     </header>
 
-    <div class="work reveal">
-      <article class="card card--feature">
-        <div class="card__media">
-          <img src="{{ '/assets/images/renderer/chess-studio-detail.webp' | relative_url }}" alt="Cream and green stone chess pieces with brass details rendered under two studio lights" width="1920" height="1080" loading="lazy" decoding="async" />
-        </div>
-        <div class="card__body">
-          <p class="card__kicker">Renderer · C++23 · Vulkan 1.4</p>
-          <h3>Vulkan Scene Renderer</h3>
-          <p>C++23 and Vulkan 1.4 rendering with forward and deferred raster, native ray tracing, and progressive path tracing. Review IFC scenes in the dockable editor or use a capture recipe to generate calibrated RGB, depth, normals, and labels.</p>
-          <ul class="tags" aria-label="Technologies">
-            <li>C++23</li>
-            <li>Vulkan 1.4</li>
-            <li>IFC · glTF · USD</li>
-          </ul>
-          <div class="card__links">
-            <a class="link" href="{{ '/cv/' | relative_url }}#renderer-captures">Explore the gallery <span aria-hidden="true">→</span></a>
-            <a class="link link--quiet" href="{{ '/blog/announcing-vulkan-scene-renderer/' | relative_url }}#capture-api">Capture API <span aria-hidden="true">→</span></a>
-            <a class="link link--quiet" href="{{ '/blog/announcing-vulkan-scene-renderer/' | relative_url }}">Renderer write-up <span aria-hidden="true">→</span></a>
-            <a class="link link--quiet" href="https://github.com/semihguresci/VulkanSceneRenderer" target="_blank" rel="noopener">Source code <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new tab)</span></a>
-          </div>
-          <p class="metrics__note">A Beautiful Game by Moeen Sayed and Mujtaba Sayed. <a class="link link--quiet" href="{{ '/blog/announcing-vulkan-scene-renderer/' | relative_url }}#capture-notes-and-credits">Credits and CC BY 4.0</a></p>
-        </div>
-      </article>
+    <div class="renderer">
+      <fieldset class="captures">
+        <legend class="visually-hidden">Choose a renderer capture</legend>
+        <input type="radio" name="capture" class="visually-hidden" id="district" checked />
+        <label for="district">District</label>
+        <input type="radio" name="capture" class="visually-hidden" id="sensors" />
+        <label for="sensors">Sensors</label>
+        <input type="radio" name="capture" class="visually-hidden" id="section" />
+        <label for="section">Section</label>
+        <input type="radio" name="capture" class="visually-hidden" id="studio" />
+        <label for="studio">Studio</label>
+        <figure class="capture capture--district">
+          <a href="{{ '/assets/images/renderer/belval-district-path-traced.webp' | relative_url }}">
+            <img src="{{ '/assets/images/renderer/belval-district-path-traced.webp' | relative_url }}" alt="Path-traced buildings and terrain around the Belval campus in Luxembourg" width="1280" height="900" loading="lazy" decoding="async" />
+          </a>
+          <figcaption>Belval, Luxembourg · 816 selectable buildings over LiDAR terrain and aerial imagery. <a href="https://github.com/semihguresci/VulkanSceneRenderer/blob/main/docs/belval-district-map.md">Data from ACT</a></figcaption>
+        </figure>
+        <figure class="capture capture--sensors">
+          <a href="{{ '/assets/images/renderer/robot-sensors-docked.webp' | relative_url }}">
+            <img src="{{ '/assets/images/renderer/robot-sensors-docked.webp' | relative_url }}" alt="Simulated robot camera, depth and LiDAR beside a path-traced inspection room" width="1600" height="1000" loading="lazy" decoding="async" />
+          </a>
+          <figcaption>The camera outline shows where the robot is looking. The panel shows its simulated color and depth images.</figcaption>
+        </figure>
+        <figure class="capture capture--section">
+          <a href="{{ '/assets/images/renderer/bim-section-ray.webp' | relative_url }}">
+            <img src="{{ '/assets/images/renderer/bim-section-ray.webp' | relative_url }}" alt="Ray-traced cutaway of a two-storey pavilion with teal floor plans" width="1920" height="1200" loading="lazy" decoding="async" />
+          </a>
+          <figcaption>A vertical cut through an IFC pavilion shows the floor plans at their original elevations.</figcaption>
+        </figure>
+        <figure class="capture capture--studio">
+          <a href="{{ '/assets/images/renderer/chess-studio-detail.webp' | relative_url }}">
+            <img src="{{ '/assets/images/renderer/chess-studio-detail.webp' | relative_url }}" alt="Stone chess pieces with brass details rendered under two studio lights" width="1920" height="1080" loading="lazy" decoding="async" />
+          </a>
+          <figcaption>A Beautiful Game by Moeen Sayed and Mujtaba Sayed. <a href="{{ '/blog/announcing-vulkan-scene-renderer/' | relative_url }}#capture-notes-and-credits">Credits and CC BY 4.0</a></figcaption>
+        </figure>
+      </fieldset>
 
+      <div class="renderer__copy">
+        <h3>Digital twins</h3>
+        <p>Connect equipment readings to individual elements in an IFC building model. Replay a robot’s planned and recorded paths to find the door that blocked its route.</p>
+        <h3>Physical AI</h3>
+        <p>Test navigation in simulation and capture what a robot sees. Calibrated color, depth and object labels share a timeline with LiDAR scans and robot poses.</p>
+        <a class="link" href="{{ '/blog/digital-twins-and-physical-ai/' | relative_url }}">Read the two-robot case study <span aria-hidden="true">→</span></a>
+        <h3>Rendering</h3>
+        <p>Switch between forward and deferred rendering, inspect GPU timings and compare the results with a path-traced reference.</p>
+        <div class="card__links">
+          <a class="link" href="{{ '/blog/announcing-vulkan-scene-renderer/' | relative_url }}">Renderer walkthrough <span aria-hidden="true">→</span></a>
+          <a class="link link--quiet" href="{{ '/blog/announcing-vulkan-scene-renderer/' | relative_url }}#capture-api">Capture API</a>
+          <a class="link link--quiet" href="{{ '/cv/' | relative_url }}#renderer-captures">Gallery</a>
+          <a class="link link--quiet" href="https://github.com/semihguresci/VulkanSceneRenderer" target="_blank" rel="noopener">Source code <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new tab)</span></a>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="repos-title">Benchmarks and experiments</h3>
+    <div class="work reveal">
       <article class="card">
         <div class="card__media card__media--chart">
           <picture>
@@ -201,6 +182,62 @@ description: Semih Güreşçi is a GPU rendering and performance engineer in Lux
   </div>
 </section>
 
+<section class="section" id="performance" aria-labelledby="performance-title">
+  <div class="container">
+    <header class="section-head reveal">
+      <div class="section-head__title">
+        <p class="eyebrow">02 · Results</p>
+        <h2 id="performance-title">GPU performance</h2>
+      </div>
+      <p class="section-lead">Three optimizations from my mobile XR work at Arspectra and a series of independent Vulkan compute experiments.</p>
+    </header>
+
+    <div class="metrics">
+      <article class="metric">
+        <p class="metric__value"><span class="metric__total">+35%</span></p>
+        <h3 class="metric__label">Adreno GPU performance</h3>
+        <p class="metric__text">Vulkan multiview removed redundant per-eye draw calls for mobile XR rendering.</p>
+        <div class="bars" role="img" aria-label="Throughput normalized to baseline: 74 before, 100 after">
+          <div class="bar"><span>Before</span><i style="--value: 74%"></i></div>
+          <div class="bar bar--after"><span>After</span><i style="--value: 100%"></i></div>
+        </div>
+      </article>
+      <article class="metric">
+        <p class="metric__value"><span class="metric__total">−30%</span></p>
+        <h3 class="metric__label">Global memory bandwidth</h3>
+        <p class="metric__text">Tile-based rendering with Vulkan render passes and subpasses kept working data in on-chip memory.</p>
+        <div class="bars" role="img" aria-label="Bandwidth normalized to baseline: 100 before, 70 after">
+          <div class="bar"><span>Before</span><i style="--value: 100%"></i></div>
+          <div class="bar bar--after"><span>After</span><i style="--value: 70%"></i></div>
+        </div>
+      </article>
+      <article class="metric">
+        <p class="metric__value"><span class="metric__total">−50%</span></p>
+        <h3 class="metric__label">Sparse-volume rendering time</h3>
+        <p class="metric__text">Compute-driven volume path tracing with octree acceleration and empty-space skipping.</p>
+        <div class="bars" role="img" aria-label="Rendering time normalized to baseline: 100 before, 50 after">
+          <div class="bar"><span>Before</span><i style="--value: 100%"></i></div>
+          <div class="bar bar--after"><span>After</span><i style="--value: 50%"></i></div>
+        </div>
+      </article>
+      <article class="metric">
+        <p class="metric__value"><span class="metric__total">45</span></p>
+        <h3 class="metric__label">Vulkan compute experiments</h3>
+        <p class="metric__text">Layout, coalescing, cache locality, bandwidth, subgroups, and synchronization, written up as a nine-part series.</p>
+        <a class="link" href="{{ '/blog/gpu-memory-experiments-series/' | relative_url }}">Read the series <span aria-hidden="true">→</span></a>
+        <div class="cells" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+      </article>
+    </div>
+    <p class="metrics__note">Bars are normalized to each baseline. They show the reported change, not absolute performance.</p>
+  </div>
+</section>
+
 <section class="section" id="capabilities" aria-labelledby="capabilities-title">
   <div class="container">
     <header class="section-head reveal">
@@ -215,6 +252,7 @@ description: Semih Güreşçi is a GPU rendering and performance engineer in Lux
         <h3>Rendering</h3>
         <ul>
           <li>Vulkan 1.4</li>
+          <li>WebGPU fluid simulation</li>
           <li>Render graphs</li>
           <li>Forward and deferred paths</li>
           <li>GPU-driven culling</li>
@@ -366,7 +404,7 @@ description: Semih Güreşçi is a GPU rendering and performance engineer in Lux
         <p class="eyebrow">07 · Contact</p>
         <h2 id="contact-title">Get in touch</h2>
         <a class="contact__email" href="mailto:{{ site.email }}">{{ site.email }}</a>
-        <p class="contact__text">Contact me about rendering, GPU performance, or a project you have in mind.</p>
+        <p class="contact__text">I’d love to hear about your work in real-time rendering, GPU performance or robot simulation.</p>
       </div>
       <div class="contact__actions">
         <a class="btn btn--primary" href="mailto:{{ site.email }}">Send an email <span aria-hidden="true">→</span></a>

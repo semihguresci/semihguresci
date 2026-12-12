@@ -1,26 +1,31 @@
 ---
 title: "Building a Vulkan 1.4 scene renderer"
 date: 2026-05-01
-last_modified_at: 2026-12-05
-description: "Vulkan rendering, IFC scene inspection, and a calibrated capture API for RGB, depth, normals, and object labels."
-excerpt: "Native Vulkan ray tracing, georeferenced IFC review, and calibrated capture of RGB, depth, normals, and labels."
+last_modified_at: 2026-12-12
+description: "How I built a C++23 and Vulkan 1.4 renderer with ray tracing, IFC inspection and calibrated sensor capture for digital twins and physical AI."
+excerpt: "Inside the raster and ray tracing pipelines, the IFC editor and the API I use to capture calibrated training data."
 tags: [vulkan, graphics, renderer, gltf]
 featured: true
+renderer_project: true
 category: "Rendering"
 cover_image: /assets/blog/vulkan-scene-renderer/current/sponza-daylight.jpg
 cover_alt: "Sponza daylight courtyard path traced in VulkanSceneRenderer"
 cover_caption: "Native capture · 7 November 2026 · 512 spp path tracing, OptiX display denoising, AgX · 1920 × 1080 · Sponza © 2016 Crytek"
 ---
 
-I’m building VulkanSceneRenderer to explore real-time graphics in C++23 and
-Vulkan 1.4. It supports forward and deferred rendering, GPU-driven visibility,
-layered physically based materials, and scenes ranging from glTF assets to
-BIM buildings and USD meshes.
+I’m building VulkanSceneRenderer in C++23 and Vulkan 1.4 to study how a frame
+is produced and where the GPU spends its time. I can switch between forward
+and deferred rendering, inspect an intermediate buffer or compare the result
+with a path-traced reference.
 
-I want to understand how each frame is produced and where its time goes. The
-project combines rendering with scene inspection, debug views, and GPU
-profiling. This article covers the current source; some features are newer
-than the downloadable TAA preview.
+When I added building models, I wanted to be able to pick a door in the
+editor and find that same door in a robot’s camera capture. Preserving IFC
+identifiers through the rendering pipeline made that possible. My case study
+on [digital twins and physical AI](/blog/digital-twins-and-physical-ai/) shows
+how I use those identifiers to investigate a blocked route in simulation.
+
+This article covers the current source. Some features are newer than the
+downloadable TAA preview.
 
 ## Capture API
 

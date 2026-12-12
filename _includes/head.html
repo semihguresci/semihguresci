@@ -10,6 +10,7 @@
 {% assign canonical_url = page.url | absolute_url %}
 {% assign profile_url = '/cv/' | absolute_url %}
 {% assign author_id = profile_url | append: '#person' %}
+{% assign renderer_id = '/blog/announcing-vulkan-scene-renderer/' | absolute_url | append: '#software' %}
 {% if page.og_image %}
   {% assign page_image = page.og_image %}
   {% assign page_image_alt = page.og_image_alt %}
@@ -41,8 +42,9 @@
   <meta name="theme-color" content="#06080b" />
   <meta name="color-scheme" content="dark" />
   <link rel="preload" href="{{ '/assets/fonts/manrope-latin.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" as="image" type="image/webp" href="{{ '/assets/images/dust-volume-fallback.webp' | relative_url }}?v=20261114-two-spotlights"{% if page.url == '/' %} fetchpriority="high"{% endif %} />
-  <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=20261114-hero-status&amp;capture=1" />
+  <link rel="preload" as="image" type="image/webp" href="{{ '/assets/images/flow-fallback.webp' | relative_url }}" media="(min-width: 901px)" />
+  <link rel="preload" as="image" type="image/webp" href="{{ '/assets/images/flow-mobile.webp' | relative_url }}" media="(max-width: 900px)" />
+  <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=20261212-portfolio" />
   <title>{{ seo_title | xml_escape }}</title>
   <meta name="description" content="{{ seo_description | xml_escape }}" />
   <meta name="author" content="{{ site.author_name | xml_escape }}" />
@@ -53,7 +55,7 @@
   {% if page.noindex %}
   <meta name="robots" content="noindex, follow" />
   {% else %}
-  <meta name="robots" content="max-image-preview:large" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
   <link rel="canonical" href="{{ canonical_url | xml_escape }}" />
   <meta property="og:type" content="{% if page.layout == 'post' %}article{% else %}website{% endif %}" />
   <meta property="og:site_name" content="{{ site.title | xml_escape }}" />
@@ -82,6 +84,7 @@
       "description": {{ seo_description | jsonify | replace: '<', '\u003c' }},
       "datePublished": "{{ page.date | date: '%Y-%m-%d' }}",
       {% if page.last_modified_at %}"dateModified": "{{ page.last_modified_at | date: '%Y-%m-%d' }}",{% endif %}
+      {% if page.renderer_project %}"about": { "@id": {{ renderer_id | jsonify }}, "name": "Vulkan Scene Renderer" },{% endif %}
       {% if page_image %}"image": {{ social_image | jsonify }},{% endif %}
       "mainEntityOfPage": {{ canonical_url | jsonify }},
       "author": {
@@ -100,7 +103,45 @@
       "@type": "WebSite",
       "name": {{ site.title | jsonify | replace: '<', '\u003c' }},
       "url": {{ canonical_url | jsonify }},
+      "author": {
+        "@type": "Person",
+        "@id": {{ author_id | jsonify }},
+        "name": {{ site.author_name | jsonify }},
+        "alternateName": "Semih Guresci",
+        "jobTitle": {{ site.job_title | jsonify }},
+        "url": {{ profile_url | jsonify }}
+      },
       "description": {{ site.description | jsonify | replace: '<', '\u003c' }}
+    }
+  </script>
+  {% endif %}
+  {% if page.url == '/blog/announcing-vulkan-scene-renderer/' %}
+  {% assign renderer = site.data.projects | where: "title", "Vulkan Scene Renderer" | first %}
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareSourceCode",
+      "@id": {{ renderer_id | jsonify }},
+      "name": {{ renderer.title | jsonify }},
+      "alternateName": "VulkanSceneRenderer",
+      "description": {{ renderer.description | jsonify }},
+      "codeRepository": {{ renderer.link | jsonify }},
+      "programmingLanguage": "C++",
+      "author": { "@id": {{ author_id | jsonify }} },
+      "image": {{ social_image | jsonify }},
+      "url": {{ canonical_url | jsonify }}
+    }
+  </script>
+  {% endif %}
+  {% if page.url == '/blog/' %}
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Blog",
+      "url": {{ canonical_url | jsonify }},
+      "name": {{ seo_title | jsonify }},
+      "description": {{ seo_description | jsonify }},
+      "author": { "@type": "Person", "@id": {{ author_id | jsonify }}, "name": {{ site.author_name | jsonify }} }
     }
   </script>
   {% endif %}
@@ -114,6 +155,9 @@
         "@type": "Person",
         "@id": {{ author_id | jsonify }},
         "name": {{ site.author_name | jsonify | replace: '<', '\u003c' }},
+        "alternateName": "Semih Guresci",
+        "image": {{ '/assets/images/semih-linkedin-profile.jpg' | absolute_url | jsonify }},
+        "knowsAbout": ["Vulkan", "GPU performance", "Mobile XR", "Digital twins", "Physical AI"],
         "url": {{ profile_url | jsonify }},
         "jobTitle": {{ site.job_title | jsonify | replace: '<', '\u003c' }},
         "sameAs": [{{ site.social_github | jsonify }}, {{ site.social_linkedin | jsonify }}]
