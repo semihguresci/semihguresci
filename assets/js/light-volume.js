@@ -1,5 +1,5 @@
 import { auroraShader } from './aurora.js?v=20261126-polar-sky';
-import { createFlow } from './flow.js?v=20261212';
+import { createFlow } from './flow.js?v=20261212-stir';
 
 // The scenes share a canvas, a frame clock, and the tone-mapping pass.
 // Light through dust is a single-scattering volume lit by two spotlights.
@@ -577,7 +577,7 @@ export async function createLightVolume(canvas, options = {}) {
   }
 
   let lastTime = 0;
-  function frame(time, aimX, aimY, scene = 'dust') {
+  function frame(time, aimX, aimY, scene = 'dust', stir = null) {
     if (failed || disposed || state.busy) return;
     if (scene !== state.scene) {
       state.scene = scene;
@@ -594,7 +594,11 @@ export async function createLightVolume(canvas, options = {}) {
       allocate();
     }
     if (scene === 'flow') {
+      // Reuse the two spotlight direction slots for the flow interaction.
       uniforms[12] = compact.matches ? 1 : 0;
+      uniforms[13] = stir?.strength ?? 0;
+      uniforms[14] = stir?.spin ?? 0;
+      if (stir) uniforms.set([stir.x, stir.y, stir.vx, stir.vy], 32);
     } else if (scene === 'aurora') {
       uniforms[12] = aimX / MODEL.ellipsoid[0];
       uniforms[13] = aimY / MODEL.ellipsoid[1];
@@ -761,6 +765,7 @@ function boot(host) {
     raf: 0,
     aim: { x: 0, y: 0 },
     pointer: null,
+    stir: null,
     lastHud: 0,
     history: [],
     canvasWidth: 0,
@@ -784,7 +789,27 @@ function boot(host) {
   }
 
   function drawScene() {
-    session.renderer.frame(session.time, session.aim.x, session.aim.y, host.dataset.scene);
+    session.renderer.frame(session.time, session.aim.x, session.aim.y, host.dataset.scene, session.stir);
+  }
+
+  function updateStir(dt) {
+    const stir = session.stir;
+    if (!stir || !dt) return;
+    // Measure velocity per rendered frame, independent of the mouse polling rate.
+    const ease = 1 - Math.exp(-dt / 0.055);
+    stir.vx += ((stir.x - stir.prevX) / dt - stir.vx) * ease;
+    stir.vy += ((stir.y - stir.prevY) / dt - stir.vy) * ease;
+    stir.prevX = stir.x;
+    stir.prevY = stir.y;
+    const idle = session.time - stir.movedAt;
+    stir.strength = stir.held ? 1 : clamp((0.7 - idle) / 0.45, 0, 1);
+    // A quick click or tap should still impart a short rotational impulse.
+    stir.spin = stir.held ? 1 : clamp((stir.spinUntil - session.time) / 0.22, 0, 1);
+    if (!stir.strength) session.stir = null;
+  }
+
+  function clearStir() {
+    session.stir = null;
   }
 
   function requestFrame() {
@@ -854,6 +879,7 @@ function boot(host) {
   }
 
   function setPaused(value) {
+    clearStir();
     session.paused = value;
     session.last = 0;
     session.drawn = 0;
@@ -896,6 +922,7 @@ function boot(host) {
     session.last = now;
     session.drawn = now;
     session.time += dt;
+    updateStir(dt);
     const target = session.pointer ?? wander(session.time);
     const response = session.pointer ? POINTER_RESPONSE : IDLE_RESPONSE;
     const ease = 1 - Math.exp(-dt * response);
@@ -910,6 +937,24 @@ function boot(host) {
     if (!event.isPrimary || session.failure) return;
     const rect = stage.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
+    if (host.dataset.scene === 'flow') {
+      if (session.paused || !event.target.closest('[data-volume-hero]') ||
+          event.target.closest('.hero__copy, .hero__tools, a, button, select') ||
+          (event.buttons & ~1)) {
+        clearStir();
+        return;
+      }
+      const x = (event.clientX - rect.left) / rect.width;
+      const y = (event.clientY - rect.top) / rect.height;
+      const stir = session.stir ??= {
+        prevX: x, prevY: y, vx: 0, vy: 0, spinUntil: 0, strength: 1, spin: 0
+      };
+      stir.x = x;
+      stir.y = y;
+      stir.movedAt = session.time;
+      stir.held = Boolean(event.buttons & 1);
+      return;
+    }
     const [cameraX, cameraY, cameraZ] = MODEL.camera;
     const [targetX, targetY, targetZ] = MODEL.lightTarget;
     const halfHeight = (cameraZ - targetZ) * MODEL.fovTan;
@@ -927,11 +972,13 @@ function boot(host) {
   }
 
   function releasePointer() {
+    clearStir();
     session.pointer = null;
     requestFrame();
   }
 
   function mountHero() {
+    clearStir();
     heroListeners?.abort();
     heroListeners = null;
     const hero = host.querySelector('[data-volume-hero]');
@@ -958,6 +1005,7 @@ function boot(host) {
       sceneSelect.value = host.dataset.scene;
       sceneSelect.disabled = false;
       sceneSelect.addEventListener('change', () => {
+        clearStir();
         host.dataset.scene = sceneSelect.value;
         saveSetting(sceneKey, sceneSelect.value);
         session.history.length = 0;
@@ -1050,10 +1098,12 @@ function boot(host) {
     }
   });
   document.addEventListener('visibilitychange', () => {
+    clearStir();
     session.last = 0;
     requestFrame();
   });
   new ResizeObserver(() => {
+    clearStir();
     // Resizing the backing canvas would clear the frozen frame.
     if (session.paused) return;
     sizeCanvas();
@@ -1061,12 +1111,23 @@ function boot(host) {
   }).observe(stage);
 
   window.addEventListener('site:page-change', mountHero);
+  window.addEventListener('scroll', clearStir, { passive: true });
   host.addEventListener('pointerdown', setPointer, { passive: true });
   host.addEventListener('pointermove', setPointer, { passive: true });
-  host.addEventListener('pointerleave', releasePointer);
+  host.addEventListener('pointerleave', event => {
+    // Touch sends pointerleave immediately after a tap. Let that impulse decay.
+    if (event.pointerType !== 'touch' || session.stir?.held) releasePointer();
+  });
   host.addEventListener('pointercancel', releasePointer);
   host.addEventListener('pointerup', event => {
-    if (event.isPrimary && event.pointerType === 'touch') releasePointer();
+    if (!event.isPrimary) return;
+    if (session.stir?.held) {
+      session.stir.held = false;
+      session.stir.movedAt = session.time;
+      session.stir.spinUntil = session.time + 0.32;
+    } else if (event.pointerType === 'touch') {
+      releasePointer();
+    }
   });
   window.addEventListener('blur', releasePointer);
   mountHero();

@@ -147,6 +147,8 @@ body:not([data-scene="dust"]) [data-scene-hint="dust"],
 body:not([data-scene="dust"]) [data-scene-detail="dust"],
 [data-state="static"] :is(.hud, [data-quality]) { display: none; }
 [data-volume]:not([data-state="live"]) .hero__hint:not([data-scene-hint="flow"]) { visibility: hidden; }
+.flow-live, [data-state="live"][data-mode="live"] .flow-idle { display: none; }
+[data-state="live"][data-mode="live"] .flow-live { display: inline; }
 .hero__dock { position: absolute; left: 0; right: 0; bottom: clamp(24px, 4vh, 56px); z-index: 4; pointer-events: none; }
 .hero__tools { margin-left: auto; width: 340px; max-width: 100%; display: grid; justify-items: end; gap: 12px; }
 .hero__controls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; width: 100%; gap: 8px; }

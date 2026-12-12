@@ -24,6 +24,54 @@ const opposite = array<u32, 9>(0, 3, 4, 1, 2, 7, 8, 5, 6);
 @group(0) @binding(0) var<storage, read> src: array<f32>;
 @group(0) @binding(1) var<storage, read_write> dst: array<f32>;
 @group(0) @binding(2) var field: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(3) var<uniform> u: array<vec4f, 9>;
+
+// Use the very same projection for the pixel and the pointer, including
+// the tilted flow axis and the alternate framing on narrow screens.
+fn viewScale() -> f32 {
+  return select(clamp(146. * u[0].x / u[0].y, 366., 448.), 234., u[3].x > 0.5);
+}
+
+fn latticeVector(uv: vec2f) -> vec2f {
+  let slope = select(0.30, 0.13, u[3].x > 0.5);
+  let d = uv * u[0].xy * (viewScale() / u[0].x);
+  return vec2f(d.x - slope * d.y, d.y + slope * d.x) * inverseSqrt(1.0 + slope * slope);
+}
+
+fn latticePoint(uv: vec2f) -> vec2f {
+  let origin = select(vec2f(0.55, 0.54), vec2f(0.23, 0.235), u[3].x > 0.5);
+  return cylinder + latticeVector(uv - origin);
+}
+
+fn interactionMask(point: vec2f) -> f32 {
+  // Keep the forcing clear of the inlet, outlet and periodic seam.
+  return smoothstep(2., 19., point.x) * (1. - smoothstep(241., 266., point.x))
+       * (1. - smoothstep(42., 58., abs(point.y - cylinder.y)));
+}
+
+fn brushRadius() -> f32 {
+  return mix(10., 14., u[3].z);
+}
+
+fn stir(point: vec2f, v: vec2f) -> vec2f {
+  let strength = u[3].y;
+  if (strength == 0.) { return vec2f(0); }
+  let spin = u[3].z;
+  let center = latticePoint(u[8].xy);
+  let delta = point - center;
+  let brush = brushRadius();
+  let falloff = 1. - dot(delta, delta) / (brush * brush);
+  if (falloff <= 0.) { return vec2f(0); }
+
+  let drag = latticeVector(u[8].zw) * (0.32 / ${ticksPerSecond}.0);
+  let tangent = vec2f(-delta.y, delta.x) * inverseSqrt(12. + dot(delta, delta));
+  let desired = drag + 0.085 * spin * tangent;
+  let targetVelocity = desired * (0.075 / max(0.075, length(desired)));
+  let rate = mix(0.0035, 0.014, max(spin, smoothstep(0., 0.075, length(drag))));
+  let change = (targetVelocity - v) * rate;
+  let bounded = change * (0.0016 / max(0.0016, length(change)));
+  return bounded * (strength * interactionMask(point) * falloff * falloff);
+}
 
 fn equilibrium(i: u32, rho: f32, v: vec2f) -> f32 {
   let uv = dot(vec2f(directions[i]), v);
@@ -54,19 +102,24 @@ fn advance(@builtin(global_invocation_id) id: vec3u) {
   }
   let v = momentum / rho;
   let solid = distance(vec2f(id.xy), cylinder) <= radius;
+  let dv = stir(vec2f(id.xy), v);
   for (var i = 0u; i < 9u; i++) {
     var value = f[i];
     if (solid) {
       value = f[opposite[i]];
     } else if (id.x > 0u && id.x < W - 1u) {
-      value += omega * (equilibrium(i, rho, v) - value);
+      let eq = equilibrium(i, rho, v);
+      value += omega * (eq - value);
+      // The exact difference of equilibria adds momentum without adding mass.
+      if (any(dv != vec2f(0))) {
+        value += equilibrium(i, rho, v + dv) - eq;
+      }
     }
     dst[i * N + node] = value;
   }
-  textureStore(field, vec2i(id.xy), vec4f(select(v / speed, vec2f(0), solid), 0.0, 1.0));
+  textureStore(field, vec2i(id.xy), vec4f(select((v + dv) / speed, vec2f(0), solid), 0.0, 1.0));
 }
 
-@group(0) @binding(3) var<uniform> u: array<vec4f, 9>;
 @group(0) @binding(4) var velocity: texture_2d<f32>;
 @group(0) @binding(5) var linearSampler: sampler;
 @group(0) @binding(6) var lines: texture_storage_2d<rgba16float, write>;
@@ -107,13 +160,8 @@ fn filament(phase: f32, distance: f32) -> f32 {
 fn wake(@builtin(position) frag: vec4f) -> @location(0) vec4f {
   let res = u[0].xy;
   let uv = frag.xy / res;
-  let compact = u[3].x > 0.5;
-  let origin = select(vec2f(0.55, 0.54), vec2f(0.23, 0.235), compact);
-  let scale = select(clamp(146. * res.x / res.y, 366., 448.), 234., compact);
-  let slope = select(0.30, 0.13, compact);
-  let offset = (uv - origin) * res * (scale / res.x);
-  let p = cylinder + vec2f(offset.x - slope * offset.y, offset.y + slope * offset.x) * inverseSqrt(1.0 + slope * slope);
-  let r = length(offset);
+  let p = latticePoint(uv);
+  let r = distance(p, cylinder);
   let sample = textureSampleLevel(velocity, linearSampler, (p + 0.5) / vec2f(f32(W), f32(H)), 0.0);
   let intensity = length(sample.xy);
   let spin = smoothstep(0.001, 0.165, abs(sample.w));
@@ -132,10 +180,23 @@ fn wake(@builtin(position) frag: vec4f) -> @location(0) vec4f {
   color += ink * spin * spin * 0.44;
   color = mix(color, vec3f(0.0025, 0.005, 0.010), smoothstep(40., 63., abs(p.y - cylinder.y)));
   let surface = r - radius;
-  let edge = scale / res.x;
+  let edge = viewScale() / res.x;
   let rim = exp(-abs(surface) / edge);
   color = mix(vec3f(0.004, 0.008, 0.016), color, smoothstep(-edge, edge, surface));
   color += vec3f(0.45, 0.75, 1.0) * (0.75 * rim + 0.08 * exp(-abs(surface) * 0.7));
+  // Trace the active footprint while the fluid gathers momentum.
+  if (u[3].y > 0.) {
+    let center = latticePoint(u[8].xy);
+    let delta = p - center;
+    let d = length(delta);
+    let phase = u[5].w * 4.0;
+    let arc = dot(delta / max(d, 0.01), vec2f(cos(phase), sin(phase)));
+    let ring = 1. - smoothstep(0., 1.25 * edge, abs(d - brushRadius() * 0.77));
+    let glow = (1. - smoothstep(0., brushRadius(), d)) * (0.035 + light * 0.18);
+    let accent = mix(vec3f(0.31, 0.72, 1.), vec3f(1., 0.70, 0.32), u[3].z);
+    let trail = mix(0.15, 0.08 + 0.85 * pow(max(0., arc), 3.), u[3].z);
+    color += accent * u[3].y * interactionMask(center) * (glow + ring * trail);
+  }
   return vec4f(color, 1.0);
 }
 `;
@@ -189,7 +250,8 @@ export async function createFlow(device, uniformBuffer, sampler) {
     entries: [
       { binding: 0, resource: { buffer } },
       { binding: 1, resource: { buffer: buffers[1 - i] } },
-      { binding: 2, resource: view }
+      { binding: 2, resource: view },
+      { binding: 3, resource: { buffer: uniformBuffer } }
     ]
   }));
   const integrateGroup = device.createBindGroup({
