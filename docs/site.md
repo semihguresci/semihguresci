@@ -42,7 +42,15 @@ http.host in {"semihguresci.com" "www.semihguresci.com"} and http.response.conte
 
 Use **Add static** for `Content-Security-Policy` with the value `frame-ancestors 'none'` so any other response policies are preserved. Use **Set static** for `X-Frame-Options` with the value `DENY` for older browsers. Keep Rocket Loader and Cloudflare analytics injection off for these hostnames so the site controls when its analytics script loads.
 
-After cutover, check the HTTP redirect and both framing headers on the homepage, blog, and CV. Once the local GA4 changes are deployed, verify that rejection sends no Google requests and that opt-in produces a pageview in GA4 Realtime.
+After cutover, check the HTTP redirect and both framing headers on the homepage, blog, and CV.
+
+## Google Analytics
+
+The production site loads the Google tag only after opt-in. The initial view and subsequent `site:page-change` events use the rendered page's canonical URL and title. The previous measured page supplies the referrer. The landing view accepts short campaign labels in `utm_source`, `utm_medium` and `utm_campaign`. Use general labels such as `linkedin` or `portfolio` and keep personal information out of campaign links.
+
+In the GA4 web stream, keep **Enhanced measurement → Page views → Show advanced settings → Page changes based on browser history events** off. Otherwise Back and Forward trigger [duplicate pageviews](https://developers.google.com/analytics/devguides/collection/ga4/views). Enhanced measurement handles file downloads and outbound clicks.
+
+Run `node --test _tests/analytics.test.cjs` to check consent and the queued Google tag commands without sending data. After deployment, check that rejection sends no Analytics requests, accepting produces one view per page including Back and Forward, and withdrawing consent clears both GA cookies. Section links on the same page should not count as additional views.
 
 ## Structure
 
