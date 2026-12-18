@@ -8,7 +8,7 @@ tags: [gpu, memory, vulkan, experiments]
 excerpt: "How buffer placement changes a shared-memory comparison, why I keep all eight frame outputs, and what happens when the same light overlaps land on fewer tiles."
 ---
 
-**Part 8 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: subgroups, transpose, and radix sort](/blog/gpu-memory-experiments-30-34-subgroups-transpose-and-radix-sort/) · [Next: queues, fusion, and reproducibility](/blog/gpu-memory-experiments-40-45-queues-fusion-and-reproducibility/)
+**Part 8 of 11.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: subgroups, transpose, and radix sort](/blog/gpu-memory-experiments-30-34-subgroups-transpose-and-radix-sort/) · [Next: queues, fusion, and reproducibility](/blog/gpu-memory-experiments-40-45-queues-fusion-and-reproducibility/)
 
 If I increase a workgroup’s shared array from 1 KiB to 32 KiB, how much slower does the kernel get? On my RTX 2080 SUPER I can give two answers for the same shader pair and element count. One timing barely moves. The other goes up by two thirds. The first thing I check now is where I put the input and output buffers.
 

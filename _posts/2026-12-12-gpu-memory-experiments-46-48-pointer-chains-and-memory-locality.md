@@ -8,11 +8,11 @@ tags: [gpu, memory, vulkan, experiments]
 excerpt: "Experiments 46–48 separate three choices that often travel together in a shader. Which load depends on the last one? Which addresses do neighboring lanes request? How is the data stored?"
 ---
 
-**Part 10 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: queues, fusion, and reproducibility](/blog/gpu-memory-experiments-40-45-queues-fusion-and-reproducibility/)
+**Part 10 of 11.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: queues, fusion, and reproducibility](/blog/gpu-memory-experiments-40-45-queues-fusion-and-reproducibility/) · [Next article on vector addition through neural network inference](/blog/gpu-memory-experiments-49-55-byte-count/)
 
 I can make a buffer walk slower by scrambling the addresses. That leaves a surprisingly hard question for the next optimization. Should I give each invocation more independent work, rearrange the data that neighboring lanes read, or move the data into an image?
 
-In the last three experiments I changed those decisions separately. The most useful result came from a block of 1,024 words. Shuffling whole blocks barely moved the median time. Spreading neighboring lanes across each block added about **43%**. Every source word was still read exactly once.
+In experiments 46–48 I changed those decisions separately. The most useful result came from a block of 1,024 words. Shuffling whole blocks barely moved the median time. Spreading neighboring lanes across each block added about **43%**. Every source word was still read exactly once.
 
 I ran these tests on an RTX 2080 SUPER with NVIDIA driver 610.88 and Vulkan 1.4.341. The tables show medians of five timed dispatches after two warmups per case, with validation layers disabled during collection. Uploads, output preparation and CPU checks sit outside the measured dispatch. The scratch budgets were 32 MiB for experiment 46 and 128 MiB each for 47 and 48. All 860 timed rows passed their output checks.
 
@@ -88,6 +88,6 @@ Changing from neighborhoods to scatter adds coordinate hashing and changes reuse
 
 For a shader with a regular grid, I would first write down the addresses requested by adjacent lanes for a single instruction. Experiment 47 shows how much that mapping can matter even when the complete set of source words stays fixed. Experiment 48 gives me a reason to check whether the dispatch follows the fast axis of the data before changing resource types. For a genuinely dependent traversal, I would keep the request count visible while testing extra chains.
 
-The [case medians](/assets/blog/gpu-memory-experiments-2026-12-12/data/summary.csv) and [file manifest](/assets/blog/gpu-memory-experiments-2026-12-12/data/manifest.json) cover the full series. The [measured implementation](https://github.com/semihguresci/gpu-memory-access-benchmark/tree/ae3621eacc55bb1da92d7bd515a30bba34032962) includes the shaders and CPU checks for all three experiments.
+The [case medians](/assets/blog/gpu-memory-experiments-2026-12-12/data/summary.csv) and [file manifest](/assets/blog/gpu-memory-experiments-2026-12-12/data/manifest.json) cover experiments 01–48. The [measured implementation](https://github.com/semihguresci/gpu-memory-access-benchmark/tree/ae3621eacc55bb1da92d7bd515a30bba34032962) includes the shaders and CPU checks for all three experiments.
 
 [Back to the series overview](/blog/gpu-memory-experiments-series/)

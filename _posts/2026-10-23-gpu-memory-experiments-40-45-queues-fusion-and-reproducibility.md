@@ -8,7 +8,7 @@ tags: [gpu, memory, vulkan, experiments]
 excerpt: "I replay the same task lists under two schedulers, time a whole workgroup aggregate and try dispatch fusion on two very different pipelines."
 ---
 
-**Part 9 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: occupancy and rendering data](/blog/gpu-memory-experiments-35-39-occupancy-and-rendering-data/) · [Next: pointer chains, block order, and image fetches](/blog/gpu-memory-experiments-46-48-pointer-chains-and-memory-locality/)
+**Part 9 of 11.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: occupancy and rendering data](/blog/gpu-memory-experiments-35-39-occupancy-and-rendering-data/) · [Next: pointer chains, block order, and image fetches](/blog/gpu-memory-experiments-46-48-pointer-chains-and-memory-locality/)
 
 I tried folding several dispatches into one twice. For two independent transforms the difference at 2,097,152 elements was about **1.25 microseconds**. For a visibility pass followed by bucketing and token generation, the fused version took **13.25 milliseconds longer** at the same element count. Counting the dispatches would have told me very little about either result.
 

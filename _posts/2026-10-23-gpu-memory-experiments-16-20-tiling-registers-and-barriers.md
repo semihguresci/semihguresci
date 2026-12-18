@@ -8,7 +8,7 @@ tags: [gpu, memory, vulkan, experiments]
 excerpt: "Five Vulkan experiments connect shared-memory reuse, tile size, temporary-state scheduling, branch patterns, and synchronization to measured work."
 ---
 
-**Part 4 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: access patterns and reuse](/blog/gpu-memory-experiments-11-15-access-patterns-and-reuse/) · [Next: reduction, scan, and compaction](/blog/gpu-memory-experiments-21-25-reduction-scan-and-compaction/)
+**Part 4 of 11.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: access patterns and reuse](/blog/gpu-memory-experiments-11-15-access-patterns-and-reuse/) · [Next: reduction, scan, and compaction](/blog/gpu-memory-experiments-21-25-reduction-scan-and-compaction/)
 
 The biggest saving I can show for the tiled stencil is on paper. At radius sixteen, each thread asks for 33 source words in the direct version. A workgroup of 256 can share just 288 words between them. Yet the two median GPU times are less than six microseconds apart. I wanted to know how much of that gap between the model and the timings survives when I change the workgroup itself.
 

@@ -8,7 +8,7 @@ tags: [gpu, memory, vulkan, experiments]
 excerpt: "Four Vulkan studies separate contiguous offsets, access permutations, staging costs, and shared-memory stride from the hardware mechanisms their names suggest."
 ---
 
-**Part 6 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: reduction, scan, and compaction](/blog/gpu-memory-experiments-21-25-reduction-scan-and-compaction/) · [Next: subgroups, transpose, and radix sort](/blog/gpu-memory-experiments-30-34-subgroups-transpose-and-radix-sort/)
+**Part 6 of 11.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: reduction, scan, and compaction](/blog/gpu-memory-experiments-21-25-reduction-scan-and-compaction/) · [Next: subgroups, transpose, and radix sort](/blog/gpu-memory-experiments-30-34-subgroups-transpose-and-radix-sort/)
 
 A device-local kernel took 0.028576 ms. I could have stopped there and recommended staging. By the time I included the copies, the direct path was faster. Running the kernel just twice on the same buffers changed the answer again.
 

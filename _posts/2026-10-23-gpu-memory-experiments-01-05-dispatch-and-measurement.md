@@ -8,7 +8,7 @@ tags: [gpu, memory, vulkan, experiments]
 excerpt: "An empty shader took longer than a contiguous write in one of my tests. Experiments 01–05 show why I keep dispatch counts, dependencies and useful bytes beside every timing."
 ---
 
-**Part 1 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: introduction](/blog/gpu-memory-experiments-series/) · [Next: layouts and precision](/blog/gpu-memory-experiments-06-10-layout-padding-and-precision/)
+**Part 1 of 11.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: introduction](/blog/gpu-memory-experiments-series/) · [Next: layouts and precision](/blog/gpu-memory-experiments-06-10-layout-padding-and-precision/)
 
 I wanted to know how much time a buffer write adds to an empty dispatch. Running both shaders and subtracting the medians seemed like a reasonable place to start. At the largest size in experiment 01, that calculation gave me a **negative** cost for writing almost eleven MiB.
 

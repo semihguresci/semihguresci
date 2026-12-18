@@ -1,9 +1,9 @@
 ---
-title: "GPU memory experiments: a guide to 48 Vulkan studies"
+title: "GPU memory experiments: a guide to 55 Vulkan studies"
 date: 2026-10-23
 last_modified_at: 2026-12-18
 tags: [gpu, memory, vulkan, experiments]
-excerpt: "Ten articles on measuring GPU memory access, from the cost of a dispatch to the way neighboring lanes read a buffer or image. Includes the raw measurements and case medians for all 48 experiments."
+excerpt: "Eleven articles on GPU memory access, from the cost of a dispatch to particle simulation and neural network inference. Includes raw measurements for all 55 experiments."
 featured: true
 category: "GPU performance"
 ---
@@ -14,7 +14,7 @@ I built a [Vulkan compute benchmark](https://github.com/semihguresci/gpu-memory-
 
 **Updated 12 December 2026.** I revisited the first 45 studies and added [three experiments on pointer chains, block order and image fetches](/blog/gpu-memory-experiments-46-48-pointer-chains-and-memory-locality/). I also corrected several comparisons. If you have an older copy of the results, the [original October manifest](/assets/blog/gpu-memory-experiments-2026-10-23/data/manifest.json) still identifies that collection.
 
-**Beyond the first 48 experiments.** In [the dataset scaling study](/blog/gpu-memory-experiments-49-55-dataset-scaling/) I added seven experiments and revisited five from this series. I also measured how long it took to rearrange the inputs, transfer them and check the results.
+**18 December 2026.** [Part 11](/blog/gpu-memory-experiments-49-55-byte-count/) walks through the shaders and CPU checks for experiments 49–55. The separate [dataset scaling study](/blog/gpu-memory-experiments-49-55-dataset-scaling/) compares twelve workloads and includes the cost of rearranging and transferring data.
 
 ## Where to start
 
@@ -32,6 +32,7 @@ If you're deciding how to lay out particle data, start with [part 2](/blog/gpu-m
 | [8. Occupancy and rendering data](/blog/gpu-memory-experiments-35-39-occupancy-and-rendering-data/) | 35–39 | What do resource and rendering proxies actually establish? |
 | [9. Queues, fusion, and reproducibility](/blog/gpu-memory-experiments-40-45-queues-fusion-and-reproducibility/) | 40–45 | Where do scheduling, stage boundaries, and repeated measurements enter the result? |
 | [10. Pointer chains, block order, and image fetches](/blog/gpu-memory-experiments-46-48-pointer-chains-and-memory-locality/) | 46–48 | What changes when I vary dependencies, the addresses grouped into a subgroup, or the storage representation? |
+| [11. From vector addition to neural network inference](/blog/gpu-memory-experiments-49-55-byte-count/) | 49–55 | Which inputs can neighboring invocations share, and when does it pay to rearrange them? |
 
 ## Three results I had to revisit
 
@@ -45,6 +46,10 @@ If you're deciding how to lay out particle data, start with [part 2](/blog/gpu-m
 
 ## Read the measurements
 
+**Experiments 49–55.** The [case medians](/assets/blog/gpu-memory-experiments-2026-12-18/data/summary.csv) cover 110 cases with three warmups and 20 timed samples each. All 2,200 timed samples passed the full output check. [Part 11](/blog/gpu-memory-experiments-49-55-byte-count/) links to the seven raw files.
+
+### Experiments 01–48
+
 The [summary CSV](/assets/blog/gpu-memory-experiments-2026-12-12/data/summary.csv) contains **1,227 cases**. Each groups five timed rows by experiment, variant, problem size and dispatch count. The [manifest](/assets/blog/gpu-memory-experiments-2026-12-12/data/manifest.json) lists the 48 raw JSON downloads, their measurement revisions and the SHA-256 hashes of the files and figures. Each experiment also has a direct download in its article.
 
 | Setting | Value |
@@ -56,14 +61,14 @@ The [summary CSV](/assets/blog/gpu-memory-experiments-2026-12-12/data/summary.cs
 | Output checks | 6,135 of 6,135 timed rows passed their configured checks |
 | Validation layers | Disabled for timing. A separate synchronization-validation run covered all 48 experiments. |
 
-The December edition combines two collections on the same GPU. Each experiment uses a single revision. I kept the original run dates and build information in the downloads.
+The first 48 experiments combine two collections on the same GPU. Each experiment uses a single revision. I kept the original run dates and build information in the downloads.
 
 | Measurement revision | Experiments | Timed rows |
 |---|---|---:|
 | `2026-12-12-benchmark-integrity` | 01, 05–11, 23–26, 28, 35, 38–40, 44, 46–48 | 4,265 |
 | `2026-11-08-remaining-review-fixes` | 02–04, 12–22, 27, 29–34, 36–37, 41–43, 45 | 1,870 |
 
-The December runs used [commit ae3621e](https://github.com/semihguresci/gpu-memory-access-benchmark/tree/ae3621eacc55bb1da92d7bd515a30bba34032962) from a clean checkout. The November runs included uncommitted changes. Their raw exports record the binary, source-tree and shader hashes. The [validation record](https://github.com/semihguresci/gpu-memory-access-benchmark/blob/f67a3f397a03eead062d2748bfc684ecca78b74e/docs/experiment_integrity_fixes.md) explains the changes between revisions.
+The 12 December runs used [commit ae3621e](https://github.com/semihguresci/gpu-memory-access-benchmark/tree/ae3621eacc55bb1da92d7bd515a30bba34032962) from a clean checkout. The November runs included uncommitted changes. Their raw exports record the binary, source-tree and shader hashes. The [validation record](https://github.com/semihguresci/gpu-memory-access-benchmark/blob/f67a3f397a03eead062d2748bfc684ecca78b74e/docs/experiment_integrity_fixes.md) explains the changes between revisions.
 
 ## What to compare
 
@@ -73,6 +78,6 @@ Then I check **what was counted**. A radix sort processes one logical stream of 
 
 Finally, I check the **working set**. The scratch setting covers the total live buffer payload. Different layouts and auxiliary buffers leave different amounts for useful data. I compare medians at matching logical counts, then look for the result to hold at other sizes.
 
-These are five samples within a run on one GPU. For a shipping decision I would repeat the runs in different orders, measure the target device and include the pass that consumes the result.
+Each case has five samples for experiments 01–48 or twenty for 49–55, all within a run on one GPU. For a shipping decision I would repeat the runs in different orders, measure the target device and include the pass that consumes the result.
 
 [Start with dispatch and measurement](/blog/gpu-memory-experiments-01-05-dispatch-and-measurement/)

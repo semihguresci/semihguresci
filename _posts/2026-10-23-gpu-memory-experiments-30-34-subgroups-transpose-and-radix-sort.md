@@ -8,7 +8,7 @@ tags: [gpu, memory, vulkan, experiments]
 excerpt: "Portable subgroup indexing, block-local primitives, tiled transpose, and the cost of a complete GPU radix sort."
 ---
 
-**Part 7 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: alignment, heaps, and shared memory](/blog/gpu-memory-experiments-26-29-alignment-heaps-and-shared-memory/) · [Next: occupancy and rendering data](/blog/gpu-memory-experiments-35-39-occupancy-and-rendering-data/)
+**Part 7 of 11.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: alignment, heaps, and shared memory](/blog/gpu-memory-experiments-26-29-alignment-heaps-and-shared-memory/) · [Next: occupancy and rendering data](/blog/gpu-memory-experiments-35-39-occupancy-and-rendering-data/)
 
 A prefix sum can pass every check inside a workgroup and still be the wrong primitive for a global draw list. The first element of the next block needs to know what happened in all the preceding blocks. That distinction is easy to lose when two charts both say “scan.”
 

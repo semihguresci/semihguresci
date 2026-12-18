@@ -1,3 +1,5 @@
 assets/images/flow-seed.bin binary
 # Preserve the bytes recorded in the experiment download manifest.
 assets/blog/gpu-memory-experiments-2026-12-12/data/** -text whitespace=cr-at-eol
+assets/blog/gpu-memory-experiments-2026-12-18/data/5[0-5]_*.json -text
+assets/blog/gpu-memory-experiments-2026-12-18/data/49_*.json -text

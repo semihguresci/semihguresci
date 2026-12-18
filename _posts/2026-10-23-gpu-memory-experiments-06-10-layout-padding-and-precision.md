@@ -8,7 +8,7 @@ tags: [gpu, memory, vulkan, experiments]
 excerpt: "Experiments 06–10 compare particle layouts, padding and packed scalar storage. The corrected half-float run shows why I check the input encoding as well as the shader output."
 ---
 
-**Part 2 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: dispatch and measurement](/blog/gpu-memory-experiments-01-05-dispatch-and-measurement/) · [Next: access patterns and reuse](/blog/gpu-memory-experiments-11-15-access-patterns-and-reuse/)
+**Part 2 of 11.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: dispatch and measurement](/blog/gpu-memory-experiments-01-05-dispatch-and-measurement/) · [Next: access patterns and reuse](/blog/gpu-memory-experiments-11-15-access-patterns-and-reuse/)
 
 I can save two MiB in experiment 08 by packing a particle record myself. The catch is that the GPU then takes about 1.66 ms longer to update the same particles. That is a useful trade to have in front of me when deciding how much work to put into a custom format.
 

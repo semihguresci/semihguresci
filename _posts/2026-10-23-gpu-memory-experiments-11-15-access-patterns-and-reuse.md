@@ -8,7 +8,7 @@ tags: [gpu, memory, vulkan, experiments]
 excerpt: "Experiments 11–15 follow the addresses behind a bandwidth figure, from a source-only stride sweep to shuffled reads, atomic collisions, reuse and streaming copies."
 ---
 
-**Part 3 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: layouts and precision](/blog/gpu-memory-experiments-06-10-layout-padding-and-precision/) · [Next: tiling, registers, and barriers](/blog/gpu-memory-experiments-16-20-tiling-registers-and-barriers/)
+**Part 3 of 11.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: layouts and precision](/blog/gpu-memory-experiments-06-10-layout-padding-and-precision/) · [Next: tiling, registers, and barriers](/blog/gpu-memory-experiments-16-20-tiling-registers-and-barriers/)
 
 My first stride sweep had a problem. When I moved the reads farther apart I moved the writes farther apart too. If the question is what happens when neighboring invocations read widely separated values, I can give the experiment a much simpler destination. Every invocation writes its answer to the next slot.
 

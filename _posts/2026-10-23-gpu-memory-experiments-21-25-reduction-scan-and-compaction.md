@@ -8,7 +8,7 @@ tags: [gpu, memory, vulkan, experiments]
 excerpt: "Reduction, prefix sums, histograms, compaction, and spatial binning show why ordering contracts and auxiliary traffic belong beside GPU timings."
 ---
 
-**Part 5 of 10.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: tiling, live state, and barriers](/blog/gpu-memory-experiments-16-20-tiling-registers-and-barriers/) · [Next: alignment, heaps, and shared memory](/blog/gpu-memory-experiments-26-29-alignment-heaps-and-shared-memory/)
+**Part 5 of 11.** [Series overview](/blog/gpu-memory-experiments-series/) · [Previous: tiling, live state, and barriers](/blog/gpu-memory-experiments-16-20-tiling-registers-and-barriers/) · [Next: alignment, heaps, and shared memory](/blog/gpu-memory-experiments-26-29-alignment-heaps-and-shared-memory/)
 
 If a visibility pass hands me the right number of objects in the wrong order, can I use the result? For a counter, yes. For a draw list that depends on a previous sort, I may have lost the very property I needed. That question shaped how I read these five Vulkan experiments.
 
