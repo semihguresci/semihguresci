@@ -1,7 +1,7 @@
 ---
 title: "GPU memory experiments: a guide to 48 Vulkan studies"
 date: 2026-10-23
-last_modified_at: 2026-12-12
+last_modified_at: 2026-12-18
 tags: [gpu, memory, vulkan, experiments]
 excerpt: "Ten articles on measuring GPU memory access, from the cost of a dispatch to the way neighboring lanes read a buffer or image. Includes the raw measurements and case medians for all 48 experiments."
 featured: true
@@ -13,6 +13,8 @@ When a particle update runs faster after I split a structure into arrays, I want
 I built a [Vulkan compute benchmark](https://github.com/semihguresci/gpu-memory-access-benchmark) to make those questions testable. Each article starts with a choice I might make in a renderer, shows the GPU timings and explains which assumptions survived the comparison.
 
 **Updated 12 December 2026.** I revisited the first 45 studies and added [three experiments on pointer chains, block order and image fetches](/blog/gpu-memory-experiments-46-48-pointer-chains-and-memory-locality/). I also corrected several comparisons. If you have an older copy of the results, the [original October manifest](/assets/blog/gpu-memory-experiments-2026-10-23/data/manifest.json) still identifies that collection.
+
+**Beyond the first 48 experiments.** In [the dataset scaling study](/blog/gpu-memory-experiments-49-55-dataset-scaling/) I added seven experiments and revisited five from this series. I also measured how long it took to rearrange the inputs, transfer them and check the results.
 
 ## Where to start
 

@@ -4,7 +4,7 @@
   cta: "View source"
 
 - title: "GPU Memory Benchmarks"
-  description: "48 Vulkan compute experiments exploring data layout, cache behavior, coalescing, and bandwidth."
+  description: "55 Vulkan compute experiments exploring data layout, cache behavior, coalescing, and bandwidth."
   link: "https://github.com/semihguresci/gpu-memory-access-benchmark"
   cta: "View on GitHub"
 
